@@ -1,0 +1,71 @@
+# Python 캐시 / 컴파일 결과
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Python 가상환경
+.venv/
+venv/
+env/
+ENV/
+
+# 테스트 / 정적 분석 / 커버리지 캐시
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.nox/
+.coverage
+.coverage.*
+htmlcov/
+
+# Python 패키징 결과
+build/
+dist/
+*.egg-info/
+*.egg
+
+# 프로그램 생성 결과: 공식 예제만 저장소에 포함
+/output/*
+!/output/example/
+/output/example/*
+!/output/example/atlas.json
+!/output/example/atlas_0.png
+
+# 사용자가 앱에서 추가한 폰트는 저장소에 포함하지 않습니다.
+fonts/*
+!fonts/.gitkeep
+!fonts/NotoSansKR-Variable.ttf
+!fonts/NotoSansKR-OFL.txt
+!fonts/GowunBatang-Regular.ttf
+!fonts/GowunBatang-OFL.txt
+!fonts/BlackHanSans-Regular.ttf
+!fonts/BlackHanSans-OFL.txt
+
+# IDE / 에디터의 개인 설정
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# 운영체제 생성 파일
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 로그 / 임시 / 백업 파일
+user_settings.json
+*.textatlas.json
+.text-exporter-backup-*/
+.text-exporter-stage-*/
+.env
+.env.*
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*~

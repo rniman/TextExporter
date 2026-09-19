@@ -1,0 +1,127 @@
+{
+  "texture": {
+    "index": 0,
+    "file": "atlas_0.png",
+    "width": 512,
+    "height": 64,
+    "format": "RGBA8",
+    "uv_origin": "top-left",
+    "mip_levels": 1,
+    "mips": [
+      {
+        "level": 0,
+        "file": "atlas_0.png",
+        "width": 512,
+        "height": 64
+      }
+    ]
+  },
+  "textures": [
+    {
+      "index": 0,
+      "file": "atlas_0.png",
+      "width": 512,
+      "height": 64,
+      "format": "RGBA8",
+      "uv_origin": "top-left",
+      "mip_levels": 1,
+      "mips": [
+        {
+          "level": 0,
+          "file": "atlas_0.png",
+          "width": 512,
+          "height": 64
+        }
+      ]
+    }
+  ],
+  "rendering": {
+    "alpha_mode": "straight",
+    "color_bleed": 2,
+    "render_scale": 1.0,
+    "text_alignment": "left",
+    "line_spacing": 4,
+    "rendered_line_spacing": 4,
+    "layout_mode": "packed",
+    "trim_width": false,
+    "configured_atlas_width": 512,
+    "mipmaps": false,
+    "sampling": {
+      "mag_filter": "LINEAR",
+      "min_filter": "LINEAR"
+    },
+    "blend_state": {
+      "src_color": "SRC_ALPHA",
+      "dst_color": "INV_SRC_ALPHA",
+      "color_op": "ADD",
+      "src_alpha": "ONE",
+      "dst_alpha": "INV_SRC_ALPHA",
+      "alpha_op": "ADD"
+    }
+  },
+  "font": {
+    "file": "NotoSansKR-Variable.ttf",
+    "size": 36,
+    "rendered_size": 36,
+    "render_scale": 1.0,
+    "color": "#FFFFFFFF"
+  },
+  "individual_sprites": {
+    "enabled": false,
+    "directory": "sprites",
+    "files": []
+  },
+  "sprites": {
+    "menu_start": {
+      "text": "게임 시작",
+      "line_count": 1,
+      "texture_index": 0,
+      "x": 6,
+      "y": 6,
+      "width": 140,
+      "height": 33,
+      "logical_width": 140.0,
+      "logical_height": 33.0,
+      "uv": [
+        0.01171875,
+        0.09375,
+        0.28515625,
+        0.609375
+      ]
+    },
+    "menu_options": {
+      "text": "환경 설정",
+      "line_count": 1,
+      "texture_index": 0,
+      "x": 158,
+      "y": 6,
+      "width": 140,
+      "height": 33,
+      "logical_width": 140.0,
+      "logical_height": 33.0,
+      "uv": [
+        0.30859375,
+        0.09375,
+        0.58203125,
+        0.609375
+      ]
+    },
+    "menu_exit": {
+      "text": "게임 종료",
+      "line_count": 1,
+      "texture_index": 0,
+      "x": 310,
+      "y": 6,
+      "width": 140,
+      "height": 33,
+      "logical_width": 140.0,
+      "logical_height": 33.0,
+      "uv": [
+        0.60546875,
+        0.09375,
+        0.87890625,
+        0.609375
+      ]
+    }
+  }
+}

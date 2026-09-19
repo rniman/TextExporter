@@ -1,0 +1,233 @@
+# DX12 Text Atlas Exporter
+
+[한국어](README.md) | English
+
+A Windows tool that exports fixed text strings as transparent PNG textures and UV metadata for DX12. Edit strings in a WinForms GUI and generate atlases with Python/Pillow.
+
+## Quick start
+
+Requires Windows and Python 3.10 or later. Python must be available through the `python` command. An internet connection is required to install Pillow (`>=10.0,<12`) for the first time.
+
+1. Double-click `run.bat`. It installs Pillow if it is missing.
+2. Select a font and an output folder.
+3. Enter IDs and text in the table.
+4. Click **Preview + Validate (미리보기 + 검사)**.
+5. Click **Generate PNG + JSON (PNG + JSON 생성)**.
+
+Start with atlas width `1024`, padding `6`, render scale `1×`, and Straight Alpha.
+
+To install dependencies and launch manually:
+
+```powershell
+python -m pip install -r requirements.txt
+powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
+```
+
+`run.bat` is a launcher for installation and execution, not a standalone executable. The GUI currently uses Korean labels; this document provides English explanations.
+
+## Interface
+
+- **Font and text (글꼴과 문장):** font, color, alignment, and sprite dimensions.
+- **Atlas layout (아틀라스 배치):** page dimensions, padding, and packing mode.
+- **Rendering and output (렌더링과 출력):** alpha mode, render scale, individual PNGs, and mipmaps.
+- Use the central table to search, edit, import, and export entries.
+- Set the output folder at the bottom, then preview or generate the atlas.
+
+The editor expands when the window is resized. Project open/save controls and help are at the top.
+
+## Fonts
+
+The selector displays each font as `Family name (filename)`.
+
+- **Add (추가):** copies a TTF/OTF/TTC file into `fonts` and selects it. Duplicate filenames receive `_2`, `_3`, and similar suffixes.
+- **Delete (삭제):** removes a user-added font after confirmation.
+- **Open folder (폴더 열기):** opens the font and license files in Explorer.
+
+The bundled fonts are Noto Sans KR Variable, Gowun Batang Regular, and Black Han Sans Regular, all under the SIL Open Font License 1.1. Bundled fonts and their licenses are protected from deletion in the app. User-added fonts are ignored by Git.
+
+Projects store only the font filename. To open a project on another PC, add the same font to its `fonts` folder.
+
+## Text entries
+
+### IDs and text
+
+An ID is the stable name used by game code to find an entry. The text is what appears in the PNG.
+
+```text
+menu_start=Start Game
+menu_exit=Exit Game
+```
+
+Keep `menu_start` unchanged when editing or translating its text. IDs may contain only ASCII letters, digits, underscores (`_`), and hyphens (`-`). IDs differing only in case and Windows reserved filenames such as `CON`, `NUL`, and `COM1` are rejected to prevent filename collisions.
+
+The table supports adding rows, deleting multiple selected rows, and searching IDs or text. Duplicate IDs are highlighted in orange; empty or invalid values are highlighted in light red.
+
+### Import and export
+
+- TXT: one `ID=text` entry per line.
+- JSON object: `{"menu_start": "Start Game"}`.
+- JSON array: `[{"id": "menu_start", "text": "Start Game"}]`.
+
+Import TXT/JSON into the table or export the current table in either format.
+
+### Multiline text
+
+Press `Shift+Enter` in a text cell or type `\n` to insert a line break within one sprite.
+
+```text
+dialog_exit=Exit the game?\nUnsaved progress will be lost.
+```
+
+- **Text alignment (문장 정렬):** left, center, or right alignment relative to the longest line.
+- **Line spacing (줄 간격):** extra pixels between lines.
+
+All lines in an entry share one UV rectangle. TXT and project files store line breaks as `\n`; the final `atlas.json` stores actual line breaks in `text` and includes `line_count`.
+
+## Dimensions and layout
+
+### Atlas width and automatic trimming
+
+Atlas width is the maximum width of each page. Start with `1024` for typical UI text or `2048` for many entries or long strings. If an entry including padding exceeds this width, choose a larger width.
+
+With **Trim width (폭 자동 맞춤)** enabled, the configured width is a packing limit and the final PNG width shrinks to the occupied area. UVs are recalculated using the final width. All pages share the same width. DX12 supports non-power-of-two texture widths.
+
+### Sprite dimensions
+
+- **Fit to text (글자 맞춤):** uses the actual text bounds for each sprite's UV rectangle.
+- **Fixed size (고정 크기):** places every entry inside a transparent area of the same width and height.
+
+In fixed-size mode, **Text alignment (문장 정렬)** controls horizontal placement, while **Vertical alignment (세로 정렬)** selects top, center, or bottom placement. Dimensions are logical sizes: a `512 × 128` sprite at `2×` render scale occupies `1024 × 256px` in the texture. JSON fields `logical_width` and `logical_height` retain the specified logical dimensions.
+
+Padding is outside the fixed sprite area and separates entries in the atlas. With individual PNG export enabled, fixed-size sprites use the specified dimensions multiplied by the render scale. Text that exceeds its area produces a validation error instead of being clipped.
+
+### Layout modes
+
+- **Efficient packing (효율적 패킹):** places the next entry in the remaining space of a row to save space.
+- **Centered rows (가로 중앙 배치):** places each entry on its own row, centered horizontally. This is easy to inspect but may increase page height and page count.
+
+Text alignment controls lines inside a sprite. Layout mode controls where the completed sprite sits in the atlas. These settings are independent.
+
+### Padding and page height
+
+Padding adds transparent space between entries to reduce neighboring text bleeding during linear filtering. A typical value is `4–8px`. Padding is not included in a sprite's `width` or `height`.
+
+Entries that exceed the **Maximum page height (페이지 최대 높이)** are split across `atlas_0.png`, `atlas_1.png`, and so on. **Power-of-two height (높이를 2의 거듭제곱으로)** rounds page heights up to values such as `64`, `128`, and `256`, subject to the configured maximum height.
+
+## Preview and validation
+
+**Preview + Validate (미리보기 + 검사)** checks for:
+
+- Empty values, invalid IDs, and duplicate IDs.
+- Text wider than the atlas.
+- Text larger than its fixed sprite area.
+- Characters that may not be supported by the selected font.
+- Dimensions exceeding the D3D12 maximum 2D texture size.
+- Unreadable fonts and invalid colors.
+
+After validation, the app opens a page-by-page preview at actual size. The current page number and `width × height` in pixels update when switching pages. Transparency can be viewed against a **black-and-white checkerboard** or a **green background**. Preview backgrounds are not included in exported PNGs. Generating PNG + JSON directly runs the same validation.
+
+## Rendering quality
+
+### Alpha modes
+
+| Mode | DX12 SrcBlend | DX12 DestBlend | Use |
+| --- | --- | --- | --- |
+| Straight Alpha | `SRC_ALPHA` | `INV_SRC_ALPHA` | Default; standard transparent PNGs |
+| Premultiplied Alpha | `ONE` | `INV_SRC_ALPHA` | Pipelines that expect RGB multiplied by alpha |
+
+The selected mode and recommended blend values are recorded under `rendering` in `atlas.json`.
+
+### Color bleed
+
+For Straight Alpha, color bleed extends text RGB into fully transparent pixels to reduce dark edges during linear filtering. Alpha and text dimensions remain unchanged. Use a value no greater than the padding. Color bleed is not applied to Premultiplied Alpha.
+
+### Render scale and mipmaps
+
+Render scale generates text, padding, line spacing, and color bleed at `1×` to `4×` resolution. Use `logical_width` and `logical_height` from the JSON for DX12 quad dimensions, and use the UVs as provided. Higher scales increase file sizes and may increase page counts.
+
+**Generate PNG mipmap chain (PNG 밉맵 체인 생성)** creates downscaled files such as `atlas_0_mip1.png` and `atlas_0_mip2.png`, continuing to `1×1`. Upload these files in order as mip subresources of the same DX12 resource.
+
+For 3D text with very large changes in display size, SDF/MSDF is more suitable than this high-resolution raster approach.
+
+## Output and DX12 integration
+
+- `atlas_N.png`: transparent RGBA8 texture pages for GPU upload.
+- `atlas.json`: pages, sprite pixel rectangles, UVs, logical dimensions, and rendering settings.
+- `sprites/ID.png`: created when individual PNG export is enabled.
+
+The UV origin is the top-left corner. Look up an entry by ID in `sprites`, select the page indicated by `texture_index`, and draw a quad using its `[u0, v0, u1, v1]` UV rectangle.
+
+```json
+{
+  "textures": [
+    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 512}
+  ],
+  "sprites": {
+    "menu_start": {
+      "texture_index": 0,
+      "uv": [0.01, 0.02, 0.12, 0.08],
+      "logical_width": 112.0,
+      "logical_height": 32.0
+    }
+  }
+}
+```
+
+After generation, the result dialog can open a PNG, `atlas.json`, or the output folder. A bundled example is available in `output/example`; ordinary generated output is ignored by Git.
+
+### Safe regeneration
+
+All PNGs and JSON are completed in a temporary staging directory inside the output folder. Existing managed files are then backed up and replaced. If replacement fails, the app attempts to restore the previous output. JSON is installed last to reduce the chance of mismatched textures and metadata.
+
+Old atlas pages, mipmaps, and individual PNGs listed in the previous `atlas.json` are removed only after successful generation. Unrelated files added by the user to `sprites` are preserved.
+
+If restoration also fails, unrecovered originals are preserved in a `.text-exporter-backup-*` directory inside the output folder. The error message includes its absolute path. Inspect the backup and error details and recover the output before using it.
+
+## Settings, projects, and help
+
+When the window closes normally, options, text entries, the output path, window dimensions, and preview state are saved to `user_settings.json` and restored on the next launch. This personal settings file is ignored by Git. Save errors display the path and reason.
+
+The repository does not include personal settings. A fresh checkout starts with defaults defined in the code: Noto Sans KR, font size 36, atlas width 1024, padding 6, render scale 1×, Straight Alpha, and three sample entries. The default output directory is `output` inside the application folder; no personal absolute path is included in the distributed settings.
+
+Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. Personal project files are also ignored by Git.
+
+**Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
+
+## Repository structure
+
+```text
+TextExporter.ps1      Windows GUI
+ui_layout.ps1         GUI layout
+atlas_generator.py    Validation, packing, and image generation
+atlas_cli.py          CLI called by the GUI
+help_topics.json      GUI help topics
+sample_texts.json     Sample text entries
+fonts/                Bundled fonts and local user-added fonts
+output/example/       Bundled output example
+run.bat               Dependency installation and launcher
+README.md             Korean documentation
+README.en.md          English documentation
+LICENSE               Project MIT license
+```
+
+A standalone EXE requires a separate packaging process. The current distribution uses a BAT launcher to keep the source easy to modify and troubleshoot.
+
+## GitHub publishing scope
+
+`.gitignore` excludes personal settings, personal projects, additional fonts, caches, ordinary generated output, and recovery backups. Only the three bundled fonts listed below and their license files are allowed in `fonts` (plus the empty `.gitkeep` placeholder). Inside `output`, only `example/atlas.json` and `example/atlas_0.png` are allowed. Local user-added files remain on disk.
+
+Publish files committed through Git. Compressing the entire folder in Explorer or uploading files directly through the website does not apply `.gitignore`. Do not force-add excluded files with `git add -f`.
+
+## License
+
+The project's source code and documentation are licensed under the [MIT License](LICENSE), copyright © 2026 rniman. The standard license text is available from the [Open Source Initiative](https://opensource.org/license/mit).
+
+Bundled fonts are covered by their own SIL Open Font License 1.1 rather than the project's MIT license. Include the corresponding copyright and license file when redistributing a font.
+
+| Bundled font | License file |
+| --- | --- |
+| `NotoSansKR-Variable.ttf` | [NotoSansKR-OFL.txt](fonts/NotoSansKR-OFL.txt) |
+| `GowunBatang-Regular.ttf` | [GowunBatang-OFL.txt](fonts/GowunBatang-OFL.txt) |
+| `BlackHanSans-Regular.ttf` | [BlackHanSans-OFL.txt](fonts/BlackHanSans-OFL.txt) |
+
+User-added fonts are not part of the repository distribution. Python and Pillow are not bundled in this repository and retain their respective licenses.
