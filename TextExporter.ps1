@@ -1465,7 +1465,7 @@ Refresh-Fonts
 Set-UiTheme $false
 [void](Update-RowValidation)
 Set-ProjectBaseline ''
-if ($MyInvocation.InvocationName -ne '.') {
+function Show-EditorWindow {
     $form.Add_FormClosing({
         param($sender, $e)
         if ($e.Cancel) { return }
@@ -1479,3 +1479,25 @@ if ($MyInvocation.InvocationName -ne '.') {
     Load-UserSettings
     [void]$form.ShowDialog()
 }
+
+function Show-AlreadyRunning {
+    [void][Windows.Forms.MessageBox]::Show(
+        "이 폴더에서 이미 실행 중입니다. 자동 저장된 작업을 보호하려면 열려 있는 창을 사용하세요.",
+        $script:appTitle, 'OK', 'Information')
+}
+
+function Start-TextExporter {
+    # Keep a separate handle because autosave replaces the settings file itself.
+    try {
+        $settingsLock = [IO.File]::Open("$settingsPath.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    } catch [IO.IOException] {
+        # Only ERROR_SHARING_VIOLATION means the lock is already held.
+        if (($_.Exception.HResult -band 0xffff) -ne 32) { throw }
+        Show-AlreadyRunning
+        return
+    }
+    try { Show-EditorWindow }
+    finally { $settingsLock.Dispose() }
+}
+
+if ($MyInvocation.InvocationName -ne '.') { Start-TextExporter }

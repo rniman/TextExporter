@@ -58,6 +58,7 @@ Desktop.ini
 
 # 로그 / 임시 / 백업 파일
 user_settings.json
+/user_settings.json.lock
 user_settings.recovery-*.json
 *.textatlas.json
 .text-exporter-backup-*/

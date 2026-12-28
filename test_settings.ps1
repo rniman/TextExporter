@@ -47,7 +47,26 @@ try {
     Load-UserSettings
     Save-UserSettings
     if ((Read-StateFile $settingsPath).version -ne 3) { throw 'Clean start cannot save' }
-    Write-Output 'Settings protection, rollback, backup and recovery checks passed.'
+    # Simulate a second launch while the first editor is still open.
+    function Show-AlreadyRunning { $script:duplicateNotices++ }
+    function Show-EditorWindow {
+        $script:windowsOpened++
+        if ($script:windowsOpened -ne 1) { return }
+        Load-UserSettings
+        $fontSize.Value = 42
+        Save-UserSettings
+        $current = (Get-FileHash -LiteralPath $settingsPath).Hash
+        $backup = (Get-FileHash -LiteralPath "$settingsPath.bak").Hash
+        Start-TextExporter
+        if ($script:windowsOpened -ne 1 -or $script:duplicateNotices -ne 1) { throw 'Duplicate editor opened' }
+        if ((Get-FileHash -LiteralPath $settingsPath).Hash -ne $current -or
+            (Get-FileHash -LiteralPath "$settingsPath.bak").Hash -ne $backup) { throw 'Duplicate launch changed settings' }
+    }
+    $script:windowsOpened = $script:duplicateNotices = 0
+    Start-TextExporter
+    Start-TextExporter
+    if ($script:windowsOpened -ne 2 -or $script:duplicateNotices -ne 1) { throw 'Cannot reopen editor after close' }
+    Write-Output 'Settings protection, single instance, rollback, backup and recovery checks passed.'
 } finally {
     $form.Dispose()
     if ((Resolve-Path -LiteralPath $folder).Path -eq $folder) { Remove-Item -LiteralPath $folder -Recurse -Force }

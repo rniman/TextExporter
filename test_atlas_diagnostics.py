@@ -2,7 +2,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from atlas_generator import AtlasOptions, _parse_text_color, generate_atlas, inspect_atlas, parse_entries
+from PIL import Image
+
+from atlas_generator import (
+    AtlasOptions, _mip_chain, _parse_text_color, _premultiply_alpha, generate_atlas,
+    inspect_atlas, parse_entries,
+)
 
 
 FONT = Path(__file__).parent / "fonts" / "NotoSansKR-Variable.ttf"
@@ -10,6 +15,19 @@ BLANK = {"id": "", "text": ""}
 
 
 class AtlasDiagnosticsTests(unittest.TestCase):
+    def test_premultiplied_mips_keep_rgb_within_alpha(self):
+        # Sparse coverage produces a rounding overshoot at the second reduction.
+        source = Image.new("RGBA", (8, 1), (120, 204, 170, 255))
+        source.putalpha(Image.frombytes("L", source.size, bytes([0, 0, 38, 0, 0, 0, 101, 196])))
+        levels = _mip_chain(_premultiply_alpha(source), premultiplied=True)
+        self.assertEqual([level.width for level in levels], [8, 4, 2, 1])
+        alpha = source.getchannel("A")
+        for level in levels:
+            alpha = alpha.resize(level.size, Image.Resampling.LANCZOS)
+            self.assertEqual(level.getchannel("A").tobytes(), alpha.tobytes())
+            for r, g, b, a in level.getdata():
+                self.assertLessEqual(max(r, g, b), a)
+
     def test_color_validation_is_identical_for_inspection_and_export(self):
         self.assertEqual(_parse_text_color("#AbC123"), (171, 193, 35, 255))
         self.assertEqual(_parse_text_color("#00FF0000"), (0, 255, 0, 0))

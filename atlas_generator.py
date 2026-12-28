@@ -631,13 +631,15 @@ def _mip_chain(image: Image.Image, premultiplied: bool = False) -> list[Image.Im
         previous = levels[-1]
         next_size = (max(1, previous.width // 2), max(1, previous.height // 2))
         if premultiplied:
-            resized = Image.merge(
-                "RGBA",
-                tuple(
-                    channel.resize(next_size, Image.Resampling.LANCZOS)
-                    for channel in previous.split()
-                ),
+            # Independent Lanczos filtering can leave RGB just above alpha.
+            alpha = previous.getchannel("A").resize(next_size, Image.Resampling.LANCZOS)
+            rgb = (
+                ImageChops.darker(
+                    previous.getchannel(channel).resize(next_size, Image.Resampling.LANCZOS), alpha
+                )
+                for channel in "RGB"
             )
+            resized = Image.merge("RGBA", (*rgb, alpha))
         else:
             resized = previous.resize(next_size, Image.Resampling.LANCZOS)
         levels.append(resized)
