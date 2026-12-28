@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
 import re
 import shutil
+import stat
 import tempfile
 import unicodedata
 from dataclasses import dataclass
@@ -32,88 +34,127 @@ def _id_error(key: str) -> str | None:
     return None
 
 
-def _load_previous_metadata(json_path: Path) -> dict:
-    if not json_path.is_file():
+def _parse_text_color(value: str) -> tuple[int, int, int, int]:
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?", value):
+        raise ValueError("글자색은 #RRGGBB 또는 #RRGGBBAA 형식으로 입력하세요. 예: #FFFFFF80")
+    return ImageColor.getcolor(value, "RGBA")
+
+
+GENERATOR = "DX12TextAtlasExporter"
+OUTPUT_VERSION = 1
+
+
+def _digest(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _json_digest(value: object) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _stamp_outputs(directory: Path, metadata: dict) -> None:
+    metadata["generator"] = {
+        "name": GENERATOR,
+        "format_version": OUTPUT_VERSION,
+        "files": {
+            path.relative_to(directory).as_posix(): _digest(path)
+            for path in sorted(directory.rglob("*.png"))
+        },
+    }
+    metadata["generator"]["metadata_sha256"] = _json_digest(metadata)
+
+
+def _managed_outputs(directory: Path) -> dict[Path, str]:
+    """An unmarked, edited or unsupported document never authorizes cleanup."""
+    path = directory / "atlas.json"
+    if not path.is_file() or path.is_symlink():
         return {}
     try:
-        value = json.loads(json_path.read_text(encoding="utf-8-sig"))
-        return value if isinstance(value, dict) else {}
-    except (OSError, ValueError, TypeError):
+        raw = path.read_bytes()
+        data = json.loads(raw)
+        marker = data["generator"]
+        if marker["name"] != GENERATOR or marker["format_version"] != OUTPUT_VERSION:
+            return {}
+        # The metadata checksum covers the document except the checksum itself.
+        expected = marker.pop("metadata_sha256")
+        if expected != _json_digest(data):
+            return {}
+        files = marker["files"]
+        if not isinstance(files, dict):
+            return {}
+        managed = {Path("atlas.json"): hashlib.sha256(raw).hexdigest()}
+        for name, checksum in files.items():
+            sprite = re.fullmatch(r"sprites/([A-Za-z0-9_-]+)\.png", name)
+            if not (re.fullmatch(r"atlas_[0-9]+(?:_mip[0-9]+)?\.png", name)
+                    or (sprite and not _id_error(sprite[1]))):
+                return {}
+            if not re.fullmatch("[0-9a-f]{64}", checksum):
+                return {}
+            managed[Path(name)] = checksum
+        return managed
+    except (OSError, KeyError, ValueError, TypeError, RecursionError):
         return {}
 
 
-def _legacy_sprite_filename(key: str) -> str:
-    """Return the filename used before IDs were restricted to filename-safe characters."""
-    safe_name = "".join(
-        character if character.isalnum() or character in "-_" else "_"
-        for character in key
-    )
-    return f"{safe_name}.png"
-
-
-def _previous_sprite_names(metadata: dict) -> set[str]:
-    individual = metadata.get("individual_sprites")
-    if isinstance(individual, dict) and isinstance(individual.get("files"), list):
-        names = set()
-        for value in individual["files"]:
-            name = str(value)
-            if Path(name).name == name and name.lower().endswith(".png"):
-                names.add(name)
-        return names
-
-    # Compatibility with atlas.json files written before the explicit file list existed.
-    sprites = metadata.get("sprites", {})
-    if not isinstance(sprites, dict):
-        return set()
-    return {_legacy_sprite_filename(str(key)) for key in sprites}
-
-
-def _metadata_output_paths(metadata: dict) -> set[Path]:
-    """Return safe relative paths managed by an atlas metadata document."""
-    paths: set[Path] = set()
-    textures = metadata.get("textures") or [metadata.get("texture", {})]
-    if isinstance(textures, list):
-        for texture in textures:
-            if not isinstance(texture, dict):
-                continue
-            values = [texture.get("file", "")]
-            mips = texture.get("mips", [])
-            if isinstance(mips, list):
-                values.extend(mip.get("file", "") for mip in mips if isinstance(mip, dict))
-            for value in values:
-                name = str(value)
-                if Path(name).name == name and (
-                    name == "atlas.png" or (name.startswith("atlas_") and name.endswith(".png"))
-                ):
-                    paths.add(Path(name))
-
-    for name in _previous_sprite_names(metadata):
-        if Path(name).name == name and name.lower().endswith(".png"):
-            paths.add(Path("sprites") / name)
-    return paths
+class OutputConflictError(FileExistsError):
+    def __init__(self, directory: Path, conflicts: dict[str, str]):
+        self.files = sorted(conflicts)
+        self.token = _json_digest([str(directory.resolve()), conflicts])
+        super().__init__("기존 출력 파일을 보호하기 위해 중단했습니다: " + ", ".join(self.files))
 
 
 def _commit_staged_outputs(
-    staging_dir: Path, output_dir: Path, metadata: dict, previous_metadata: dict
-) -> None:
-    """Install a complete staged generation and restore old files if installation fails."""
-    new_paths = _metadata_output_paths(metadata) | {Path("atlas.json")}
-    previous_paths = _metadata_output_paths(previous_metadata) | {Path("atlas.json")}
-    affected_paths = new_paths | previous_paths
+    staging_dir: Path, output_dir: Path, overwrite_token: str | None = None
+) -> Path | None:
+    """Install staged outputs, keeping a backup for explicitly approved conflicts."""
+    new_paths = {path.relative_to(staging_dir) for path in staging_dir.rglob("*.png")}
+    new_paths.add(Path("atlas.json"))
+    managed = _managed_outputs(output_dir)
+    candidates = new_paths | managed.keys()
+    existing: dict[Path, str] = {}
+    conflicts = {}
+    sprites = output_dir / "sprites"
+    if any(path.parent == Path("sprites") for path in candidates):
+        if sprites.is_symlink() or (sprites.exists() and
+                getattr(sprites.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise OSError("연결된 sprites 폴더에는 출력할 수 없습니다.")
+    for relative in candidates:
+        target = output_dir / relative
+        if target.is_symlink() or (target.exists() and not target.is_file()):
+            if relative in new_paths:
+                raise OSError(f"일반 파일이 아닌 출력 경로입니다: {relative}")
+            continue
+        if not target.is_file():
+            continue
+        checksum = _digest(target)
+        if managed.get(relative) != checksum:
+            if relative not in new_paths:
+                continue
+            conflicts[relative.as_posix()] = checksum
+        existing[relative] = checksum
+    if conflicts:
+        conflict = OutputConflictError(output_dir, conflicts)
+        if conflict.token != overwrite_token:
+            raise conflict
+
     backup_dir = Path(tempfile.mkdtemp(prefix=".text-exporter-backup-", dir=output_dir))
     backed_up: list[Path] = []
     installed: list[Path] = []
     cleanup_backup = False
 
     try:
-        for relative_path in sorted(affected_paths, key=lambda path: str(path).casefold()):
+        for relative_path in sorted(existing, key=lambda path: str(path).casefold()):
             target = output_dir / relative_path
-            if not target.is_file() and not target.is_symlink():
-                continue
             backup = backup_dir / relative_path
             backup.parent.mkdir(parents=True, exist_ok=True)
             os.replace(target, backup)
             backed_up.append(relative_path)
+            if backup.is_symlink() or _digest(backup) != existing[relative_path]:
+                raise OSError(f"교체 도중 기존 파일이 변경되었습니다: {relative_path}")
 
         install_order = sorted(
             new_paths,
@@ -125,12 +166,17 @@ def _commit_staged_outputs(
                 raise OSError(f"스테이징 출력 파일이 없습니다: {relative_path}")
             target = output_dir / relative_path
             target.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(staged, target)
+            if target.exists() or target.is_symlink():
+                raise OSError(f"교체 도중 새 파일이 발견되었습니다: {relative_path}")
+            # On Windows rename also refuses a destination created after the check.
+            os.rename(staged, target)
             installed.append(relative_path)
-        cleanup_backup = True
+        cleanup_backup = not conflicts
+        return backup_dir.resolve() if conflicts else None
     except Exception as install_error:
         rollback_errors: list[str] = []
         backed_up_set = set(backed_up)
+        installed_set = set(installed)
         for relative_path in reversed(installed):
             if relative_path in backed_up_set:
                 continue
@@ -145,6 +191,8 @@ def _commit_staged_outputs(
             target = output_dir / relative_path
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if relative_path not in installed_set and (target.exists() or target.is_symlink()):
+                    raise OSError("교체 도중 생긴 파일은 덮어쓸 수 없습니다.")
                 os.replace(backup, target)
             except OSError as exc:
                 rollback_errors.append(f"기존 파일 복원 실패 '{relative_path}': {exc}")
@@ -319,9 +367,9 @@ def inspect_atlas(source: str | list[dict], options: AtlasOptions) -> dict:
         error("색상 확장 픽셀은 패딩보다 클 수 없습니다.", "color_bleed")
 
     try:
-        ImageColor.getcolor(options.text_color, "RGBA")
-    except ValueError:
-        error("글자색은 #RRGGBBAA 형식이어야 합니다. 예: #FFFFFFFF", "text_color")
+        _parse_text_color(options.text_color)
+    except ValueError as exc:
+        error(str(exc), "text_color")
 
     try:
         rendered_font_size = max(1, round(options.font_size * options.render_scale))
@@ -608,6 +656,7 @@ def _generate_atlas_staged(
     if not entries:
         raise ValueError("내보낼 문장이 없습니다.")
 
+    color = _parse_text_color(options.text_color)
     seen_ids: set[str] = set()
     for key, text in entries:
         if not key:
@@ -696,7 +745,6 @@ def _generate_atlas_staged(
         for height in page_heights
     ]
     draws = [ImageDraw.Draw(image) for image in images]
-    color = ImageColor.getcolor(options.text_color, "RGBA")
     sprites: dict[str, dict] = {}
 
     individual_dir = output_dir / "sprites"
@@ -876,23 +924,33 @@ def _generate_atlas_staged(
         "sprites": sprites,
     }
 
+    _stamp_outputs(output_dir, metadata)
     json_path.write_text(json.dumps(metadata, ensure_ascii=False, indent=2), encoding="utf-8")
     return atlas_paths, json_path
 
 
 def generate_atlas(
-    entries: list[tuple[str, str]], output_dir: Path, options: AtlasOptions
+    entries: list[tuple[str, str]], output_dir: Path, options: AtlasOptions,
+    *, overwrite_token: str | None = None,
 ) -> tuple[list[Path], Path]:
+    paths, metadata, _ = generate_atlas_with_backup(
+        entries, output_dir, options, overwrite_token=overwrite_token
+    )
+    return paths, metadata
+
+
+def generate_atlas_with_backup(
+    entries: list[tuple[str, str]], output_dir: Path, options: AtlasOptions,
+    *, overwrite_token: str | None = None,
+) -> tuple[list[Path], Path, Path | None]:
     """Generate all files in staging, then install them as one rollback-safe transaction."""
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / "atlas.json"
-    previous_metadata = _load_previous_metadata(json_path)
 
     with tempfile.TemporaryDirectory(prefix=".text-exporter-stage-", dir=output_dir) as temporary:
         staging_dir = Path(temporary)
-        staged_atlases, staged_json = _generate_atlas_staged(entries, staging_dir, options)
-        metadata = json.loads(staged_json.read_text(encoding="utf-8"))
-        _commit_staged_outputs(staging_dir, output_dir, metadata, previous_metadata)
+        staged_atlases, _ = _generate_atlas_staged(entries, staging_dir, options)
+        backup = _commit_staged_outputs(staging_dir, output_dir, overwrite_token)
         atlas_paths = [output_dir / path.name for path in staged_atlases]
 
-    return atlas_paths, json_path
+    return atlas_paths, json_path, backup

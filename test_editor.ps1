@@ -196,7 +196,7 @@ try {
     Write-Output "Editor checks passed. 200-row TXT import took $([int]$duration.TotalMilliseconds) ms."
 } finally {
     $form.Dispose()
-    foreach ($file in @($settingsPath, $jsonPath, $txtPath)) {
+    foreach ($file in @($settingsPath, "$settingsPath.bak", $jsonPath, $txtPath)) {
         if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }
     }
 }

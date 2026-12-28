@@ -193,5 +193,5 @@ try {
         $load.TotalMilliseconds, $edit.TotalMilliseconds, $filter.TotalMilliseconds, $reset.TotalMilliseconds)
 } finally {
     $form.Dispose()
-    foreach ($file in $first, $second, $other, $upgrade, $settingsPath) { [IO.File]::Delete($file) }
+    foreach ($file in $first, $second, $other, $upgrade, $settingsPath, "$settingsPath.bak") { [IO.File]::Delete($file) }
 }

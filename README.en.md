@@ -20,10 +20,10 @@ To install dependencies and launch manually:
 
 ```powershell
 python -m pip install -r requirements.txt
-powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\launcher.ps1
 ```
 
-`run.bat` is a launcher for installation and execution, not a standalone executable. The GUI currently uses Korean labels; this document provides English explanations.
+The launcher checks Python, Pillow, font rendering and PNG support. If the installed Pillow version is outside the supported range, it leaves it unchanged. Run the commands above in a separate virtual environment. Startup errors include the location of a log in the temporary folder. The GUI uses Korean labels.
 
 ## Interface
 
@@ -39,7 +39,7 @@ Click **프리셋 저장** beside the settings tabs to save font, sprite, layout
 
 Use **다크 모드** or **라이트 모드** to switch the editor and preview window theme. The preview background and exported PNG colors stay unchanged. Themes and personal presets are stored only in `user_settings.json`.
 
-The **Text color (글자색)** swatch shows transparency against a checkerboard. The `#RRGGBBAA` field and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
+Enter **Text color (글자색)** as `#RRGGBB` (opaque) or `#RRGGBBAA`. The swatch shows transparency against a checkerboard. The final AA pair and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
 
 The footer shows the current stage and elapsed time during preview and generation. Editing, starting a second job and closing the window are disabled until the job finishes.
 
@@ -234,13 +234,15 @@ After generation, the result dialog can open a PNG, `atlas.json`, or the output 
 
 All PNGs and JSON are completed in a temporary staging directory inside the output folder. Existing managed files are then backed up and replaced. If replacement fails, the app attempts to restore the previous output. JSON is installed last to reduce the chance of mismatched textures and metadata.
 
-Old atlas pages, mipmaps, and individual PNGs listed in the previous `atlas.json` are removed only after successful generation. Unrelated files added by the user to `sprites` are preserved.
+The `generator` section of `atlas.json` records the generator name, format version and SHA-256 checksums. Only matching outputs are automatically replaced or removed. When names collide with older, unrelated or edited files, choose **No** to cancel or **Yes** to keep the originals in a `.text-exporter-backup-*` folder and replace the files. Click **Open originals (교체 전 원본 열기)** in the completion dialog to inspect the backup. Unverified stale files are left in place.
 
 If restoration also fails, unrecovered originals are preserved in a `.text-exporter-backup-*` directory inside the output folder. The error message includes its absolute path. Inspect the backup and error details and recover the output before using it.
 
 ## Settings, projects, and help
 
 When the window closes normally, options, text entries, the output path, window dimensions, and preview state are saved to `user_settings.json` and restored on the next launch. This personal settings file is ignored by Git. Save errors display the path and reason.
+
+The app writes a temporary file before replacement and keeps the previous settings in `user_settings.json.bak`. On a load failure, it preserves the original, tries to copy it to `user_settings.recovery-*.json` and pauses autosave. For damaged settings it tries to load the previous backup. Newer versions stay untouched. Use **Save As** to keep your work. Close the app, repair or rename the original file and restart to resume autosave.
 
 The repository does not include personal settings. A fresh checkout starts with defaults defined in the code: Noto Sans KR, font size 36, atlas width 1024, padding 6, render scale 1×, Straight Alpha, and three sample entries. The default output directory is `output` inside the application folder; no personal absolute path is included in the distributed settings.
 
@@ -281,7 +283,12 @@ help_topics.json      GUI help topics
 sample_texts.json     Sample text entries
 fonts/                Bundled fonts and local user-added fonts
 output/example/       Bundled output example
-run.bat               Dependency installation and launcher
+run.bat               Windows entry point
+launcher.ps1          Startup checks, installation and error reporting
+check_runtime.py      Python and Pillow compatibility checks
+test_launcher.ps1     Startup and installation tests
+test_settings.ps1     Settings protection and recovery tests
+test_atlas_recovery.py  Output collision and recovery tests
 README.md             Korean documentation
 README.en.md          English documentation
 LICENSE               Project MIT license

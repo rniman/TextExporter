@@ -4,7 +4,10 @@ import argparse
 import json
 from pathlib import Path
 
-from atlas_generator import AtlasOptions, generate_atlas, inspect_atlas, parse_entries
+from atlas_generator import (
+    AtlasOptions, OutputConflictError, generate_atlas, generate_atlas_with_backup,
+    inspect_atlas, parse_entries,
+)
 
 
 def main() -> None:
@@ -64,15 +67,23 @@ def main() -> None:
         print(json.dumps(result, ensure_ascii=True))
         return
 
-    atlas_paths, json_path = generate_atlas(
-        parse_entries(source), Path(config["output_dir"]), options
-    )
+    try:
+        atlas_paths, json_path, backup = generate_atlas_with_backup(
+            parse_entries(source), Path(config["output_dir"]), options,
+            overwrite_token=config.get("overwrite_token"),
+        )
+    except OutputConflictError as conflict:
+        if not config.get("report_conflicts"):
+            raise SystemExit(str(conflict)) from None
+        print(json.dumps({"conflicts": conflict.files, "overwrite_token": conflict.token}))
+        return
     print(
         json.dumps(
             {
                 "atlas": str(atlas_paths[0]),
                 "atlases": [str(path) for path in atlas_paths],
                 "json": str(json_path),
+                "backup": str(backup) if backup else None,
             },
             ensure_ascii=True,
         )
