@@ -30,6 +30,7 @@ FILES = (
     "README.md", "README.en.md", "CHANGELOG.md", "LICENSE",
     "docs/user-guide.md", "docs/user-guide.en.md",
     "docs/troubleshooting.md", "docs/troubleshooting.en.md",
+    "docs/dx12-integration.md", "docs/dx12-integration.en.md", "examples/atlas_dx12.cpp",
     "docs/screenshots/editor.png", "docs/screenshots/preview.png",
     "fonts/NotoSansKR-Variable.ttf", "fonts/NotoSansKR-OFL.txt",
     "fonts/GowunBatang-Regular.ttf", "fonts/GowunBatang-OFL.txt",
@@ -78,6 +79,7 @@ Git commit {commit}
    기존 프로젝트를 열었다면 생성 전에 출력 폴더를 확인하세요.
 설치, 업데이트, 오류 해결은 docs/troubleshooting.md를 참고하세요.
 빠른 시작은 README.md, 상세 사용법은 docs/user-guide.md, 변경 이력은 CHANGELOG.md에 있습니다.
+DX12 연동과 선택 사항인 C++ 예제는 docs/dx12-integration.md에서 확인하세요.
 
 Quick start
 Before upgrading, keep the old folder and save a project copy with Ctrl+Shift+S.
@@ -88,6 +90,7 @@ Before upgrading, keep the old folder and save a project copy with Ctrl+Shift+S.
    If you opened an existing project, check its output path before exporting.
 For installation, upgrades and errors, see docs/troubleshooting.en.md.
 See README.en.md for a quick start, docs/user-guide.en.md for instructions and CHANGELOG.md for release notes.
+See docs/dx12-integration.en.md for DirectX 12 integration and the optional C++ sample.
 """
     files["START_HERE.txt"] = guide.replace("\n", "\r\n").encode("utf-8-sig")
     return folder, files

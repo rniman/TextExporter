@@ -203,23 +203,7 @@ Straight Alpha의 완전 투명 픽셀에 글자 RGB만 확장해 선형 필터�
 
 UV 원점은 좌측 상단입니다. 게임에서는 ID로 `sprites` 항목을 찾고 `texture_index`가 가리키는 페이지와 `[u0, v0, u1, v1]` UV를 사용해 사각형을 그립니다.
 
-아래는 [공식 예제 JSON](../output/example/atlas.json)에서 미리보기의 `menu_options`에 필요한 값만 발췌한 것입니다. [1024 × 64 PNG](../output/example/atlas_0.png)에서 시작점은 (158, 6)이고 크기는 140 × 33px입니다.
-
-```json
-{
-  "textures": [
-    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 64}
-  ],
-  "sprites": {
-    "menu_options": {
-      "texture_index": 0,
-      "uv": [0.154296875, 0.09375, 0.291015625, 0.609375],
-      "logical_width": 140.0,
-      "logical_height": 33.0
-    }
-  }
-}
-```
+[DX12 연동 가이드](dx12-integration.md)에서 `menu_options`의 페이지 선택, UV 계산, 밉맵 업로드와 블렌딩을 확인하세요. [C++ 예제](../examples/atlas_dx12.cpp)는 이 문장을 그린 뒤 픽셀 합계를 출력합니다.
 
 생성 완료 창에서 원하는 PNG, `atlas.json`, 출력 폴더를 바로 열 수 있습니다. 기본 예제는 `output/example`에 있습니다.
 

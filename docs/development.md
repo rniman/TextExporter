@@ -28,9 +28,20 @@ foreach ($test in (Get-ChildItem -LiteralPath . -Filter 'test_*.ps1' -File)) {
 
 문서를 수정할 때 한·영 설명과 예제 JSON을 함께 확인하세요. 앱의 **? 도움말**에서 한국어 사용 설명서를 엽니다. 배포에 필요한 파일은 `build_release.py`의 `FILES`에, 압축 해제 후 실행할 테스트는 `TESTS`에 등록합니다. 빌드는 `HEAD`에서 파일을 읽으므로 변경을 커밋한 뒤 [배포 절차](../RELEASING.md)에 따라 ZIP을 검증하세요.
 
+## 선택 검사 · DX12 연동
+
+저장소 루트에서 [C++ 예제를 빌드](dx12-integration.md#예제-실행)하고 아래 명령을 실행하세요. 기본 예제와 여러 페이지, 두 알파 방식, 1×·2× 배율에서 WARP로 그린 채널 합계를 Pillow로 추출한 영역과 비교합니다. 없는 ID와 잘못된 밉맵 파일도 검사합니다. 이 검사에만 예제 실행 파일이 필요합니다.
+
+```powershell
+python -m unittest -v examples.test_dx12
+```
+
 ## 저장소 구성
 
 ```text
+docs/dx12-integration*.md  DX12 연동 가이드
+examples/atlas_dx12.cpp   D3D12 WARP 렌더링 예제
+examples/test_dx12.py     저장소 전용 렌더링 검사
 requirements.txt      Python 의존성
 build_release.py      커밋 기준 ZIP 생성 및 압축 해제본 검증
 test_build_release.py 패키징, 체크섬 및 복원 검사

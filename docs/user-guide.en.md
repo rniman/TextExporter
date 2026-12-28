@@ -203,23 +203,7 @@ For 3D text with very large changes in display size, SDF/MSDF is more suitable t
 
 The UV origin is the top-left corner. Look up an entry by ID in `sprites`, select the page indicated by `texture_index`, and draw a quad using its `[u0, v0, u1, v1]` UV rectangle.
 
-This excerpt from the [bundled JSON](../output/example/atlas.json) uses the same `menu_options` entry as the preview. Its rectangle starts at (158, 6) and measures 140 × 33px on the [1024 × 64 PNG](../output/example/atlas_0.png).
-
-```json
-{
-  "textures": [
-    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 64}
-  ],
-  "sprites": {
-    "menu_options": {
-      "texture_index": 0,
-      "uv": [0.154296875, 0.09375, 0.291015625, 0.609375],
-      "logical_width": 140.0,
-      "logical_height": 33.0
-    }
-  }
-}
-```
+The [DX12 integration guide](dx12-integration.en.md) walks through page selection, UVs, mip uploads and blending using `menu_options`. The [C++ sample](../examples/atlas_dx12.cpp) renders the label and reports the pixel sums.
 
 After generation, the result dialog can open a PNG, `atlas.json`, or the output folder. A bundled example is available in `output/example`.
 

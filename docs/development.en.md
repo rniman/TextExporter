@@ -28,9 +28,20 @@ foreach ($test in (Get-ChildItem -LiteralPath . -Filter 'test_*.ps1' -File)) {
 
 When editing a guide, check both languages and the example JSON. The app opens the Korean guide from **? 도움말**. Keep user-facing files in `build_release.py` under `FILES` and tests under `TESTS`. The build reads `HEAD`, so commit edits before checking the packaged version. See the [release procedure](../RELEASING.md) before building a ZIP.
 
+## Optional DX12 integration test
+
+[Build the C++ sample](dx12-integration.en.md#run-the-sample) from the repository root, then run the command below. It compares WARP channel sums to Pillow crops for the sample entries, multiple pages, both alpha modes and 1×/2× rendering. It also checks missing IDs and invalid mip files. Only this test needs the compiled sample.
+
+```powershell
+python -m unittest -v examples.test_dx12
+```
+
 ## Repository structure
 
 ```text
+docs/dx12-integration*.md  DX12 integration guides
+examples/atlas_dx12.cpp   Offscreen D3D12 WARP sample
+examples/test_dx12.py     Optional renderer tests (repository only)
 requirements.txt      Python dependencies
 build_release.py      Package a Git commit and test the extracted ZIP
 test_build_release.py Packaging, checksum and rollback tests

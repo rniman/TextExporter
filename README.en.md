@@ -31,7 +31,8 @@ Press `Ctrl+S` to save your text and settings as a project. [When upgrading](doc
 | Paste multiple rows from Excel or import TXT and JSON | [Text entries and shortcuts](docs/user-guide.en.md#text-entries) |
 | Add fonts and adjust sprite dimensions to fit your text | [Fonts](docs/user-guide.en.md#fonts) · [Dimensions and layout](docs/user-guide.en.md#dimensions-and-layout) |
 | Search across pages and inspect UV bounds and padding | [Preview and validation](docs/user-guide.en.md#preview-and-validation) |
-| Check alpha modes, mipmaps and DX12 coordinates | [Rendering quality](docs/user-guide.en.md#rendering-quality) · [Output and DX12 integration](docs/user-guide.en.md#output-and-dx12-integration) |
+| Configure alpha modes and mipmaps | [Rendering quality](docs/user-guide.en.md#rendering-quality) |
+| Draw a label by ID in a game | [DX12 integration guide](docs/dx12-integration.en.md) · [C++ sample](examples/atlas_dx12.cpp) |
 | Reopen a project or recover damaged settings | [Settings and projects](docs/user-guide.en.md#settings-projects-and-help) |
 
 To run from source or test changes, see the [development guide on GitHub](https://github.com/rniman/TextExporter/blob/main/docs/development.en.md).

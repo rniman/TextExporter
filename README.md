@@ -31,7 +31,8 @@ Windows에서 `python` 명령으로 [Python 3.10 이상](docs/troubleshooting.md
 | 엑셀에서 여러 문장을 붙여넣거나 TXT·JSON 가져오기 | [문장 입력과 단축키](docs/user-guide.md#문장-입력) |
 | 글꼴을 추가하고 문장이 잘리지 않도록 영역 조절 | [폰트 관리](docs/user-guide.md#폰트-관리) · [크기와 배치](docs/user-guide.md#크기와-배치) |
 | 페이지를 검색하고 UV 경계와 패딩 확인 | [미리보기와 검사](docs/user-guide.md#미리보기와-검사) |
-| 알파 방식, 밉맵과 DX12 좌표 확인 | [렌더링 품질](docs/user-guide.md#렌더링-품질) · [출력과 DX12 사용](docs/user-guide.md#출력과-dx12-사용) |
+| 알파 방식과 밉맵 설정 | [렌더링 품질](docs/user-guide.md#렌더링-품질) |
+| 게임에서 ID로 문장 그리기 | [DX12 연동 가이드](docs/dx12-integration.md) · [C++ 예제](examples/atlas_dx12.cpp) |
 | 이전 작업을 열거나 손상된 설정 복구 | [설정과 프로젝트](docs/user-guide.md#설정-프로젝트와-도움말) |
 
 소스에서 실행하거나 테스트하려면 [GitHub 개발 가이드](https://github.com/rniman/TextExporter/blob/main/docs/development.md)를 참고하세요.
