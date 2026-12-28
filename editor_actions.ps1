@@ -16,7 +16,7 @@ function Get-EditorRowsSnapshot {
     # Preserve whitespace, blank rows and literal escape sequences exactly.
     foreach ($row in $editor.Rows) {
         if (-not $row.IsNewRow) {
-            [PSCustomObject]@{ id = $row.Cells[0].Value; text = $row.Cells[1].Value }
+            [PSCustomObject]@{ id = [string]$row.Cells[0].Value; text = [string]$row.Cells[1].Value }
         }
     }
 }
@@ -100,7 +100,7 @@ function Copy-EditorRows {
 }
 $duplicateButton.Add_Click({ Copy-EditorRows })
 
-function Update-EditorFilter {
+function Update-EditorFilter([switch]$KeepStatus) {
     if ($script:atlasJob) { $filterTimer.Stop(); return }
     # Don't hide or move the current row while DataGridView is committing an edit.
     if ($editor.IsCurrentCellInEditMode) { $filterTimer.Start(); return }
@@ -110,6 +110,8 @@ function Update-EditorFilter {
     $script:filterActive = [bool]($query -or $errorsOnly)
     $editor.SuspendLayout()
     try {
+        # The placeholder row isn't an edit and must not invalidate a render check.
+        $script:changingFilter = $true
         $editor.AllowUserToAddRows = -not $script:filterActive
         $matchesCount = 0
         $first = $null
@@ -130,11 +132,13 @@ function Update-EditorFilter {
             $editor.CurrentCell = $first.Cells[0]
         }
     } finally {
+        $script:changingFilter = $false
         $editor.ResumeLayout($true)
     }
     $filterTimer.Stop()
     $searchButton.Enabled = $script:filterActive -and $matchesCount -gt 0
     $clearSearchButton.Enabled = $script:filterActive -or $searchBox.Text.Length -gt 0
+    if ($KeepStatus) { return }
     if ($script:filterActive) {
         $status.Text = "필터 결과 $($matchesCount)행  ·  저장과 생성에는 전체 문장이 포함됩니다."
     } else {

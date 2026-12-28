@@ -124,23 +124,73 @@ try {
     $duration = Measure-Command { Import-TextEntries $txtPath }
     Assert-EditorTest ($editorTitle.Text -eq '문장 200개' -and $editor.Rows[199].HeaderCell.Value -eq '200') 'Bulk import failed'
     Assert-EditorTest ($editor.AutoSizeRowsMode -eq 'AllCells' -and -not $script:updatingRows) 'Batch left editor suspended'
+    $savedSource = Get-EditorSource
     Write-StateFile $jsonPath
     $project = Read-StateFile $jsonPath
-    Assert-EditorTest ($null -eq $project.settings_collapsed -and $project.source -eq (Get-EditorSource)) 'Project round trip failed'
+    Assert-EditorTest ($null -eq $project.settings_collapsed -and $project.version -eq 3 -and $project.entries.Count -eq 200) 'Project round trip failed'
     Set-EditorEntries @(ConvertFrom-EditorSource 'current=유지')
     $script:replaceProject = $false
     Open-EditorProject $jsonPath
     Assert-EditorTest ((Get-EditorSource) -eq 'current=유지') 'Cancel replaced current project'
     $script:replaceProject = $true
     Open-EditorProject $jsonPath
-    Assert-EditorTest ((Get-EditorSource) -eq $project.source) 'Open did not restore saved project'
+    Assert-EditorTest ((Get-EditorSource) -eq $savedSource) 'Open did not restore saved project'
     Assert-EditorTest (-not $undoButton.Enabled -and -not $script:undoHistory.Count) 'History leaked across projects'
-    $project.source = 'changed=변경'
+    $project.entries = @(@{id='changed'; text='변경'})
     $project.window_width = 'invalid'
     Write-StateFile $jsonPath $project
     $rejected = $false
     try { Open-EditorProject $jsonPath } catch { $rejected = $true }
     Assert-EditorTest ($rejected -and $editorTitle.Text -eq '문장 200개') 'Failed open lost existing entries'
+
+    $rawRows = @(
+        @{id='#temp'; text='  임시 문장  '},
+        @{id=''; text=''},
+        @{id='menu=start'; text='시작'},
+        @{id='escaped'; text='하나\n둘'},
+        @{id='multiline'; text="첫 줄`r`n다음 줄"},
+        @{id=' menu '; text=''},
+        @{id=''; text='끝'}
+    )
+    Set-EditorEntries $rawRows
+    $before = ConvertTo-Json -InputObject @(Get-EditorRowsSnapshot)
+    Write-StateFile $jsonPath
+    Set-EditorEntries @()
+    Open-EditorProject $jsonPath
+    Assert-EditorTest ((ConvertTo-Json -InputObject @(Get-EditorRowsSnapshot)) -ceq $before) 'Raw project cells changed'
+    Assert-EditorTest ($script:inputIssues.Count -eq 5 -and $script:invalidRows.Count -eq 4) 'Wrong issue or row count'
+    $exportTxtButton.PerformClick()
+    Assert-EditorTest ($status.Text -like 'TXT에서*' -and $script:resultsExpanded) 'Ambiguous TXT export not blocked'
+    $searchBox.Text = 'escaped'
+    Update-EditorFilter
+    $previewButton.PerformClick()
+    Assert-EditorTest (-not $script:atlasJob -and $resultsList.Items.Count -eq 5) 'Invalid input started preview'
+    $target = $resultsList.Items[1].Tag
+    Assert-EditorTest ($target.row -eq 3 -and $target.field -eq 'Id') 'Wrong input target'
+    Show-DiagnosticTarget $target
+    Assert-EditorTest ($editor.CurrentCell.RowIndex -eq 2 -and $editor.CurrentCell.ColumnIndex -eq 0 -and $editor.CurrentRow.Visible) 'Hidden cell not revealed'
+    Assert-EditorTest ($editor.DisplayedRowCount($false) -ge 3) 'Results displaced grid'
+    $editor.CurrentCell = $editor.Rows[2].Cells[1]
+    [void]$editor.BeginEdit($true)
+    $editor.EditingControl.Text = '편집 중'
+    Save-UserSettings
+    Set-EditorEntries @()
+    Load-UserSettings
+    Assert-EditorTest ($editor.Rows[2].Cells[1].Value -ceq '편집 중' -and $editor.Rows[0].Cells[0].Value -ceq '#temp') 'Automatic save lost pending edit'
+    $badProject = @{format='DX12TextAtlasProject'; version=3; entries=@(@{id='bad'})}
+    Write-StateFile $jsonPath $badProject
+    $rejected = $false
+    try { Open-EditorProject $jsonPath } catch { $rejected = $true }
+    Assert-EditorTest ($rejected -and $editor.Rows[2].Cells[1].Value -ceq '편집 중') 'Invalid project replaced work'
+    foreach ($count in 0,1) {
+        if ($count) { Set-EditorEntries @($rawRows[3]) } else { Set-EditorEntries @() }
+        Write-StateFile $jsonPath
+        Open-EditorProject $jsonPath
+        Assert-EditorTest ($editor.Rows.Count -eq ($count + 1)) 'Empty/single row project changed'
+    }
+    Write-StateFile $jsonPath @{format='DX12TextAtlasProject'; version=2; source="old=한 줄\n두 줄`nkey=a=b"}
+    Open-EditorProject $jsonPath
+    Assert-EditorTest ($editor.Rows[0].Cells[1].Value -ceq "한 줄`r`n두 줄" -and $editor.Rows[1].Cells[1].Value -ceq 'a=b') 'Legacy project import failed'
     Write-Output "Editor checks passed. 200-row TXT import took $([int]$duration.TotalMilliseconds) ms."
 } finally {
     $form.Dispose()

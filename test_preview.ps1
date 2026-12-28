@@ -28,7 +28,7 @@ $view = $null
 try {
     $config = Get-ExportConfig $tempDir
     $config.action = 'preview'
-    $config.source = (1..5 | ForEach-Object { "key$_=Page $_" }) -join "`n"
+    $config.entries = @(1..5 | ForEach-Object { @{ id = "key$_"; text = "Page $_" } })
     $config.options.font_size = 16
     $config.options.atlas_width = 256
     $config.options.max_atlas_height = 256

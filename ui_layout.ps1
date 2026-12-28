@@ -182,7 +182,7 @@ $errorCountLabel.BackColor = [Drawing.Color]::White
 $errorCountLabel.TextAlign = 'MiddleCenter'
 $errorCountLabel.Height = 32
 $errorCountLabel.AccessibleName = '오류만 보기'
-$toolTip.SetToolTip($errorCountLabel, '오류가 있는 행만 보려면 클릭하세요. 다시 누르면 전체 행이 표시됩니다.')
+$toolTip.SetToolTip($errorCountLabel, '입력 또는 렌더링 오류가 있는 행만 봅니다. 다시 누르면 필터가 해제됩니다.')
 function New-EditorButton([string]$text, [string]$hint) {
     $button = New-Object System.Windows.Forms.Button
     $button.Text = $text

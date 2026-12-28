@@ -638,11 +638,12 @@ function Import-TextEntries([string]$path) {
 }
 
 function Update-RowValidation {
-    if ($script:updatingRows) { return }
+    if ($script:updatingRows -or $script:changingFilter) { return }
     $idRows = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[System.Int32]]' ([System.StringComparer]::OrdinalIgnoreCase)
     $reservedIds = @("CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9")
     $entryCount = 0
     $errorRows = New-Object 'System.Collections.Generic.HashSet[int]'
+    $issues = New-Object 'System.Collections.Generic.List[object]'
     foreach ($row in $editor.Rows) {
         if ($row.IsNewRow) { continue }
         $number = [string]($row.Index + 1)
@@ -652,14 +653,15 @@ function Update-RowValidation {
             $cell.Style.BackColor = [System.Drawing.Color]::White
             $cell.ToolTipText = ""
         }
-        $id = if ($null -eq $row.Cells["Id"].Value) { "" } else { ([string]$row.Cells["Id"].Value).Trim() }
+        $id = [string]$row.Cells["Id"].Value
+        if ([string]::IsNullOrWhiteSpace($id)) { $id = "" }
         $text = (Expand-TextLineBreaks ([string]$row.Cells["Text"].Value)).Trim()
         if (-not $id -and -not $text) { continue }
         $entryCount++
         if (-not $id) {
             $row.Cells["Id"].Style.BackColor = [System.Drawing.Color]::MistyRose
             $row.Cells["Id"].ToolTipText = "ID가 비어 있습니다."
-        } elseif ($id -notmatch '^[A-Za-z0-9_-]+$') {
+        } elseif ($id -cnotmatch '\A[A-Za-z0-9_-]+\z') {
             $row.Cells["Id"].Style.BackColor = [System.Drawing.Color]::MistyRose
             $row.Cells["Id"].ToolTipText = "영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있습니다."
         } elseif ($reservedIds -contains $id.ToUpperInvariant()) {
@@ -682,23 +684,41 @@ function Update-RowValidation {
         foreach ($rowIndex in $pair.Value) {
             [void]$errorRows.Add($rowIndex)
             $editor.Rows[$rowIndex].Cells["Id"].Style.BackColor = [System.Drawing.Color]::LightSalmon
-            $editor.Rows[$rowIndex].Cells["Id"].ToolTipText = "중복 ID(대소문자 구분 없음): $($pair.Key)"
+            $other = if ($pair.Value[0] -eq $rowIndex) { $pair.Value[1] } else { $pair.Value[0] }
+            $editor.Rows[$rowIndex].Cells["Id"].ToolTipText = "$($other + 1)행과 ID가 중복됩니다. 대소문자를 구분하지 않습니다."
         }
     }
-    $script:invalidRows = $errorRows
-    if ($script:filterActive) { $filterTimer.Start() }
+    foreach ($index in ($errorRows | Sort-Object)) {
+        foreach ($cell in $editor.Rows[$index].Cells) {
+            if ($cell.ToolTipText) {
+                $issues.Add([PSCustomObject]@{
+                    row = $index + 1; field = $cell.OwningColumn.Name
+                    severity = 'error'; message = $cell.ToolTipText
+                })
+            }
+        }
+    }
+    $script:inputErrorRows = $errorRows
     $editorTitle.Text = "문장 $($entryCount)개"
-    $errorCountLabel.Text = "오류 $($errorRows.Count)행"
-    $errorCountLabel.ForeColor = if ($errorRows.Count) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::DarkSlateGray }
+    if (-not $entryCount) {
+        $issues.Add([PSCustomObject]@{ row = $null; field = 'id'; severity = 'error'; message = 'ID와 문장을 한 행 이상 입력하세요.' })
+    }
+    if ($script:inputIssues.Count -and -not $issues.Count) {
+        $status.Text = '입력 오류를 모두 수정했습니다. 미리보기 또는 생성으로 렌더링을 검사하세요.'
+    }
+    $script:inputIssues = $issues.ToArray()
+    Reset-RenderCheck
     return $entryCount
 }
 
 . (Join-Path $scriptDir "editor_actions.ps1")
+. (Join-Path $scriptDir "editor_diagnostics.ps1")
 
 function Get-CurrentState {
+    if (-not $editor.EndEdit()) { throw "현재 셀의 입력을 확정할 수 없습니다." }
     return [ordered]@{
         format = "DX12TextAtlasProject"
-        version = 2
+        version = 3
         selected_font = Get-SelectedFontName
         output_dir = $outputBox.Text
         font_size = [int]$fontSize.Value
@@ -724,7 +744,7 @@ function Get-CurrentState {
         help_topic = $script:helpTopic
         help_window_width = $script:helpWindowWidth
         help_window_height = $script:helpWindowHeight
-        source = Get-EditorSource
+        entries = @(Get-EditorRowsSnapshot)
         window_width = $form.Width
         window_height = $form.Height
     }
@@ -738,11 +758,27 @@ function Set-NumericValue($control, $value) {
     $control.Value = $number
 }
 
-function Apply-State($state) {
+function Assert-ProjectState($state) {
     if ($null -eq $state) { throw "설정 파일이 비어 있습니다." }
     if ($state.format -and $state.format -ne "DX12TextAtlasProject") {
         throw "지원하지 않는 프로젝트 파일입니다."
     }
+    if ($state.version -eq 3) {
+        if ($state.format -ne 'DX12TextAtlasProject' -or $state.entries -isnot [array]) {
+            throw "프로젝트의 문장 목록이 올바르지 않습니다."
+        }
+        foreach ($entry in $state.entries) {
+            if ($entry.id -isnot [string] -or $entry.text -isnot [string]) {
+                throw "프로젝트의 각 행에는 문자열 id와 text가 필요합니다."
+            }
+        }
+    } elseif ($state.source -isnot [string] -or ($state.version -and $state.version -notin @(1, 2))) {
+        throw "지원하지 않는 프로젝트입니다. 문장 목록은 '가져오기'를 사용하세요."
+    }
+}
+
+function Apply-State($state) {
+    Assert-ProjectState $state
 
     $missingFont = ""
     if ($state.selected_font) {
@@ -766,7 +802,9 @@ function Apply-State($state) {
     if ($state.max_atlas_height -and $maxAtlasHeight.Items.Contains([string]$state.max_atlas_height)) {
         $maxAtlasHeight.SelectedItem = [string]$state.max_atlas_height
     }
-    if ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$')) {
+    if ($state.version -eq 3 -and $state.text_color -is [string]) {
+        $colorBox.Text = $state.text_color
+    } elseif ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$')) {
         $colorBox.Text = ([string]$state.text_color).ToUpperInvariant()
     }
     if ($null -ne $state.power_of_two_height) { $powerOfTwo.Checked = [bool]$state.power_of_two_height }
@@ -797,7 +835,8 @@ function Apply-State($state) {
         $scaleName = ([double]$state.render_scale).ToString("0.#", [System.Globalization.CultureInfo]::InvariantCulture) + "x"
         if ($renderScale.Items.Contains($scaleName)) { $renderScale.SelectedItem = $scaleName }
     }
-    if ($null -ne $state.source) { Set-EditorEntries @(ConvertFrom-EditorSource ([string]$state.source)) }
+    if ($state.version -eq 3) { Set-EditorEntries $state.entries }
+    else { Set-EditorEntries @(ConvertFrom-EditorSource $state.source) }
 
     if ($state.window_width -and $state.window_height) {
         $savedWidth = [Math]::Max($form.MinimumSize.Width, [int]$state.window_width)
@@ -857,7 +896,7 @@ function Get-ExportConfig([string]$targetOutput) {
     if (-not $selectedFontName) { throw "'추가' 버튼으로 폰트를 등록한 뒤 선택하세요." }
     if ([string]::IsNullOrWhiteSpace($targetOutput)) { throw "출력 폴더를 선택하세요." }
     return @{
-        source = Get-EditorSource
+        entries = @(Get-EditorRowsSnapshot)
         output_dir = $targetOutput
         options = @{
             font_path = Join-Path $fontsDir $selectedFontName
@@ -1256,6 +1295,15 @@ $editor.Add_KeyDown({
 })
 
 $exportTxtButton.Add_Click({
+    if (-not $editor.EndEdit()) { return }
+    # A leading # or an embedded separator would silently change a TXT round trip.
+    foreach ($entry in Get-EditorEntries) {
+        if ($entry.id -match '^#|[=\r\n]') {
+            [void](Test-EditorInput)
+            $status.Text = 'TXT에서 주석이나 구분자로 읽히는 ID가 있습니다. 수정하거나 프로젝트로 저장하세요.'
+            return
+        }
+    }
     $dialog = New-Object System.Windows.Forms.SaveFileDialog
     $dialog.Title = "문장 목록 TXT 내보내기"
     $dialog.Filter = "텍스트 파일 (*.txt)|*.txt"
@@ -1263,7 +1311,7 @@ $exportTxtButton.Add_Click({
     $dialog.FileName = "texts.txt"
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
-        Get-EditorSource | Set-Content -LiteralPath $dialog.FileName -Encoding UTF8
+        Get-EditorSource | Set-Content -LiteralPath $dialog.FileName -Encoding UTF8 -ErrorAction Stop
         $status.Text = "TXT 내보내기 완료: " + [IO.Path]::GetFileName($dialog.FileName)
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "TXT 내보내기 실패", "OK", "Error") | Out-Null
@@ -1280,7 +1328,7 @@ $exportJsonButton.Add_Click({
     try {
         $entries = @(Get-EditorEntries)
         $json = ConvertTo-Json -InputObject $entries -Depth 3
-        $json | Set-Content -LiteralPath $dialog.FileName -Encoding UTF8
+        $json | Set-Content -LiteralPath $dialog.FileName -Encoding UTF8 -ErrorAction Stop
         $status.Text = "JSON 내보내기 완료: " + [IO.Path]::GetFileName($dialog.FileName)
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "JSON 내보내기 실패", "OK", "Error") | Out-Null
@@ -1315,18 +1363,13 @@ function Confirm-ProjectReplacement {
 
 function Open-EditorProject([string]$path) {
     $state = Read-StateFile $path
-    if ($state.source -isnot [string] -or ($state.format -and $state.format -ne 'DX12TextAtlasProject')) {
-        throw "텍스트 아틀라스 프로젝트 파일을 선택하세요. 문장 목록은 '가져오기'를 사용하세요."
-    }
+    Assert-ProjectState $state
     if (-not (Confirm-ProjectReplacement)) { return }
     Reset-EditorFilter
     $previousState = Get-CurrentState
-    $previousRows = @(Get-EditorRowsSnapshot)
     try { $missingFont = Apply-State $state }
     catch {
-        $previousState.source = $null
         [void](Apply-State $previousState)
-        Set-EditorEntries $previousRows
         throw
     }
     $script:undoHistory.Clear()

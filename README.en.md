@@ -68,7 +68,7 @@ The table supports adding rows, deleting multiple selected rows, and searching I
 
 ### Search and undo
 
-Type part of an ID or entry to filter the table. Click **오류 N행** to show rows with input errors. Both filters can be used together. Click **×** to clear them. **Saving, exporting, previewing and generating include hidden rows.**
+Type part of an ID or entry to filter the table. Click **오류 N행** to show rows with input or rendering errors. Both filters can be used together. Click **×** to clear them. **Saving, exporting, previewing and generating include hidden rows.**
 
 **Duplicate (복제)** adds copies below the selection with unique IDs ending in `_copy` or a numbered variation. **Undo (실행 취소)** keeps up to 30 cell edits, additions, duplications, deletions and imports. Opening a project or exiting the app clears the history.
 
@@ -90,7 +90,15 @@ Type part of an ID or entry to filter the table. Click **오류 N행** to show r
 
 Choose **Import (가져오기)** and select a TXT or JSON file. If the table already contains entries, choose **Append (목록에 추가)**, **Replace all (전체 교체)**, or **Cancel (취소)**. Duplicates stay in the table for correction. Use **Export (내보내기)** to save the table as TXT or JSON.
 
-The toolbar counts nonblank entries and rows with input errors. A row with several errors counts once. Both the Delete key and the delete button ask for confirmation before removing selected rows.
+The toolbar counts nonblank entries and rows with errors. A row with several errors counts once. Both the Delete key and the delete button ask for confirmation before removing selected rows.
+
+TXT treats a leading `#` as a comment and the first `=` as a separator. Correct IDs such as `#temp` and `menu=start` before exporting TXT. The text itself can contain `=`.
+
+### Finding and fixing errors
+
+- Input checks run when you finish editing a cell. Invalid or duplicate IDs and missing values block preview and generation. You can still save the project.
+- Preview and generation check rendering constraints, including dimensions and font coverage. Changing an entry or a relevant setting clears stale results and marks the rendering check as pending.
+- Open **검사 결과 보기** below the table. Click an error or warning, or select it and press Enter, to jump to the cell or settings tab. Filters clear if they hide the target. Row numbers include blank rows and match the editor.
 
 ### Multiline text
 
@@ -103,7 +111,7 @@ dialog_exit=Exit the game?\nUnsaved progress will be lost.
 - **Text alignment (문장 정렬):** left, center, or right alignment relative to the longest line.
 - **Line spacing (줄 간격):** extra pixels between lines.
 
-All lines in an entry share one UV rectangle. TXT and project files store line breaks as `\n`; the final `atlas.json` stores actual line breaks in `text` and includes `line_count`.
+All lines in an entry share one UV rectangle. TXT stores line breaks as `\n`. Projects preserve what you typed. The final `atlas.json` stores actual line breaks in `text` and includes `line_count`.
 
 ## Dimensions and layout
 
@@ -224,6 +232,8 @@ The repository does not include personal settings. A fresh checkout starts with 
 
 Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. The app asks before replacing the current entries and settings. Personal project files are also ignored by Git.
 
+Version 3 projects and local settings store IDs and text separately in an `entries` array, preserving blank rows, invalid IDs, whitespace and line breaks. Older `source` files open normally and are upgraded on save. Keep a copy of the original if you also use older app versions, which cannot read version 3 entries.
+
 **Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
 
 ## Repository structure
@@ -232,12 +242,14 @@ Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatla
 TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
 editor_actions.ps1    Undo, duplication, filters and shortcuts
+editor_diagnostics.ps1  Validation results and navigation
 atlas_tasks.ps1       Asynchronous validation, preview and generation
 atlas_preview.ps1     Preview window and sprite details
 PreviewCanvas.cs      Zoom, coordinates and overlays
 test_editor.ps1       Editor and import tests
 test_atlas_tasks.ps1  Python CLI integration tests
 test_preview.ps1      Preview rendering and interaction tests
+test_atlas_diagnostics.py  ID, row number and settings tests
 atlas_generator.py    Validation, packing, and image generation
 atlas_cli.py          CLI called by the GUI
 help_topics.json      GUI help topics

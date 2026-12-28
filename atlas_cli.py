@@ -36,11 +36,13 @@ def main() -> None:
         sprite_height=int(options_data.get("sprite_height", 128)),
         vertical_alignment=str(options_data.get("vertical_alignment", "center")),
     )
+    source = config["entries"] if "entries" in config else config["source"]
     if config.get("action") in {"preview", "validate"}:
-        inspection = inspect_atlas(config["source"], options)
+        inspection = inspect_atlas(source, options)
         result = {
             "errors": inspection["errors"],
             "warnings": inspection["warnings"],
+            "diagnostics": inspection["diagnostics"],
             "atlas_width": inspection["atlas_width"],
             "atlas_height": inspection["atlas_height"],
             "page_count": inspection["page_count"],
@@ -63,7 +65,7 @@ def main() -> None:
         return
 
     atlas_paths, json_path = generate_atlas(
-        parse_entries(config["source"]), Path(config["output_dir"]), options
+        parse_entries(source), Path(config["output_dir"]), options
     )
     print(
         json.dumps(

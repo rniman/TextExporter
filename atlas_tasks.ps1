@@ -51,6 +51,8 @@ function Complete-AtlasJob {
     }
     $script:atlasJob = $null
     Set-AtlasBusy $false
+    # Refresh row visibility once, without replacing the inspection or completion message.
+    if ($errorCountLabel.Checked) { Update-EditorFilter -KeepStatus }
 }
 
 function Show-AtlasError([string]$message, [string]$title) {
@@ -58,6 +60,10 @@ function Show-AtlasError([string]$message, [string]$title) {
 }
 
 function Show-AtlasFailure([string]$message) {
+    if ($script:renderState -eq 'running') {
+        $script:renderState = 'failed'
+        Update-CheckSummary
+    }
     Complete-AtlasJob
     $status.Text = "작업 실패: $message"
     Show-AtlasError $message '작업 실패'
@@ -71,7 +77,7 @@ function Confirm-AtlasWarnings([string]$warnings) {
 }
 
 function Start-AtlasJob([switch]$Preview) {
-    if ($script:atlasJob -or -not $editor.EndEdit()) { return }
+    if ($script:atlasJob -or -not (Test-EditorInput)) { return }
     try {
         if ($filterTimer.Enabled) { Update-EditorFilter }
         $base = Join-Path ([IO.Path]::GetTempPath()) ('text-exporter-' + [guid]::NewGuid().ToString())
@@ -83,6 +89,9 @@ function Start-AtlasJob([switch]$Preview) {
             Watch = [Diagnostics.Stopwatch]::StartNew()
         }
         Set-AtlasBusy $true
+        $script:renderState = 'running'
+        $script:renderIssues = @()
+        Update-CheckSummary
         if ($Preview) { Start-AtlasProcess $script:atlasJob 'preview' }
         else { Start-AtlasProcess $script:atlasJob 'validate' }
     } catch { Show-AtlasFailure $_.Exception.Message }
@@ -106,12 +115,16 @@ function Update-AtlasJob {
         $job.Process = $null
         $result = $output | ConvertFrom-Json -ErrorAction Stop
         if (-not $result) { throw '생성 도구의 응답이 비어 있습니다.' }
-        $issues = Format-Diagnostics $result.errors
-        if ($issues) {
-            Complete-AtlasJob
-            $status.Text = '검사 실패: 입력 내용을 확인하세요.'
-            Show-AtlasError $issues '검사 오류'
-            return
+        if ($job.Stage -ne 'generate') {
+            $script:renderIssues = @($result.diagnostics)
+            $script:renderState = if ($script:renderIssues.Count) { 'checked' } else { 'passed' }
+            $script:resultsExpanded = $script:renderIssues.Count -gt 0
+            Update-CheckSummary
+            if ($result.errors.Count) {
+                Complete-AtlasJob
+                $status.Text = '검사 결과를 클릭하면 해당 문장 또는 설정으로 이동합니다.'
+                return
+            }
         }
         if ($job.Stage -eq 'validate') {
             $warnings = Format-Diagnostics $result.warnings

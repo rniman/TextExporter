@@ -205,127 +205,130 @@ def _integer_text_bbox(bbox: tuple[float, float, float, float]) -> tuple[int, in
     return math.floor(left), math.floor(top), math.ceil(right), math.ceil(bottom)
 
 
-def parse_entries(source: str) -> list[tuple[str, str]]:
-    """Parse one `id=text` entry per line. Blank lines and # comments are ignored."""
-    entries: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    for line_number, raw_line in enumerate(source.splitlines(), start=1):
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" not in line:
-            raise ValueError(f"{line_number}행: 'ID=문장' 형식이 아닙니다.")
-        key, text = line.split("=", 1)
-        key = key.strip()
-        text = _decode_line_breaks(text.strip())
-        if not key:
-            raise ValueError(f"{line_number}행: ID가 비어 있습니다.")
-        id_error = _id_error(key)
-        if id_error:
-            raise ValueError(f"{line_number}행: {id_error}")
-        if not text:
-            raise ValueError(f"{line_number}행: 문장이 비어 있습니다.")
-        normalized_key = key.casefold()
-        if normalized_key in seen:
-            raise ValueError(f"{line_number}행: ID '{key}'가 중복되었습니다.")
-        seen.add(normalized_key)
-        entries.append((key, text))
-    if not entries:
-        raise ValueError("내보낼 문장이 없습니다.")
-    return entries
-
-
-def inspect_atlas(source: str, options: AtlasOptions) -> dict:
-    """Validate input and predict atlas dimensions without writing output files."""
-    entries: list[tuple[str, str]] = []
-    errors: list[str] = []
-    warnings: list[str] = []
+def _read_rows(source: str | list[dict], diagnostics: list[dict]) -> list[tuple[int, str, str]]:
+    """Keep the original 1-based row even for filtered grids and blank lines."""
+    rows = []
     seen: dict[str, int] = {}
+    if not isinstance(source, (str, list)):
+        raise ValueError("문장 목록은 배열 또는 TXT 문자열이어야 합니다.")
+    lines = source.splitlines() if isinstance(source, str) else source
+    for number, item in enumerate(lines, 1):
+        if isinstance(source, str):
+            line = item.strip()
+            if not line or line.startswith("#"):
+                continue
+            if "=" not in line:
+                diagnostics.append(_issue("'ID=문장' 형식이 아닙니다.", "id", number))
+                continue
+            key, text = line.split("=", 1)
+            key = key.strip()
+            text = _decode_line_breaks(text.strip())
+        else:
+            if not isinstance(item, dict) or not all(isinstance(item.get(k), str) for k in ("id", "text")):
+                diagnostics.append(_issue("ID와 문장은 문자열이어야 합니다.", "id", number))
+                continue
+            key, text = item["id"], _decode_line_breaks(item["text"]).strip()
+            if not key.strip() and not text:
+                continue
+        error = _id_error(key) if key.strip() else "ID가 비어 있습니다."
+        if error:
+            diagnostics.append(_issue(error, "id", number))
+        elif not text:
+            diagnostics.append(_issue("문장이 비어 있습니다.", "text", number))
+        elif key.casefold() in seen:
+            other = seen[key.casefold()]
+            diagnostics.append(_issue(f"ID '{key}'가 {other}행과 중복되었습니다.", "id", number))
+        else:
+            seen[key.casefold()] = number
+            rows.append((number, key, text))
+    if not rows and not diagnostics:
+        diagnostics.append(_issue("내보낼 문장이 없습니다.", "id"))
+    return rows
 
-    for line_number, raw_line in enumerate(source.splitlines(), start=1):
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" not in line:
-            errors.append(f"{line_number}행: 'ID=문장' 형식이 아닙니다.")
-            continue
-        key, text = line.split("=", 1)
-        key = key.strip()
-        text = _decode_line_breaks(text.strip())
-        if not key:
-            errors.append(f"{line_number}행: ID가 비어 있습니다.")
-            continue
-        id_error = _id_error(key)
-        if id_error:
-            errors.append(f"{line_number}행: {id_error}")
-            continue
-        if not text:
-            errors.append(f"{line_number}행: 문장이 비어 있습니다.")
-            continue
-        normalized_key = key.casefold()
-        if normalized_key in seen:
-            errors.append(
-                f"{line_number}행: ID '{key}'가 {seen[normalized_key]}행과 중복되었습니다. "
-                "Windows 파일명은 대소문자를 구분하지 않습니다."
-            )
-            continue
-        seen[normalized_key] = line_number
-        entries.append((key, text))
 
-    if not entries:
-        errors.append("내보낼 수 있는 문장이 없습니다.")
+def _issue(message: str, field: str, row: int | None = None, severity: str = "error") -> dict:
+    return {"severity": severity, "row": row, "field": field, "message": message}
+
+
+def _describe(issue: dict) -> str:
+    prefix = f"{issue['row']}행: " if issue["row"] is not None else ""
+    return prefix + issue["message"]
+
+
+def parse_entries(source: str | list[dict]) -> list[tuple[str, str]]:
+    """Parse legacy TXT or structured editor rows without interpreting IDs as syntax."""
+    diagnostics: list[dict] = []
+    rows = _read_rows(source, diagnostics)
+    if diagnostics:
+        raise ValueError(_describe(diagnostics[0]))
+    return [(key, text) for _, key, text in rows]
+
+
+def inspect_atlas(source: str | list[dict], options: AtlasOptions) -> dict:
+    """Validate input and predict atlas dimensions without writing output files."""
+    diagnostics: list[dict] = []
+    rows = _read_rows(source, diagnostics)
+    warnings: list[str] = []
+
+    def result(width: int, heights: list[int]) -> dict:
+        return {
+            "entries": [(key, text) for _, key, text in rows],
+            "errors": [_describe(d) for d in diagnostics if d["severity"] == "error"],
+            "warnings": warnings,
+            "diagnostics": diagnostics,
+            "atlas_width": width,
+            "atlas_height": heights[0] if heights else 0,
+            "page_count": len(heights),
+            "page_heights": heights,
+        }
+
+    def error(message: str, field: str, row: int | None = None) -> None:
+        diagnostics.append(_issue(message, field, row))
+
     if options.font_size <= 0:
-        errors.append("폰트 크기는 1 이상이어야 합니다.")
+        error("폰트 크기는 1 이상이어야 합니다.", "font_size")
     if options.render_scale < 1.0 or options.render_scale > 4.0:
-        errors.append("렌더 배율은 1× 이상 4× 이하여야 합니다.")
+        error("렌더 배율은 1× 이상 4× 이하여야 합니다.", "render_scale")
     if options.atlas_width <= 0:
-        errors.append("아틀라스 폭은 1 이상이어야 합니다.")
+        error("아틀라스 폭은 1 이상이어야 합니다.", "atlas_width")
     if options.max_atlas_height <= 0:
-        errors.append("페이지 최대 높이는 1 이상이어야 합니다.")
+        error("페이지 최대 높이는 1 이상이어야 합니다.", "max_atlas_height")
     elif options.max_atlas_height > 16384:
-        errors.append("페이지 최대 높이는 D3D12 한계인 16384px 이하여야 합니다.")
+        error("페이지 최대 높이는 D3D12 한계인 16384px 이하여야 합니다.", "max_atlas_height")
     if options.padding < 0:
-        errors.append("패딩은 0 이상이어야 합니다.")
+        error("패딩은 0 이상이어야 합니다.", "padding")
     if options.text_alignment not in {"left", "center", "right"}:
-        errors.append("문장 정렬은 left, center, right 중 하나여야 합니다.")
+        error("문장 정렬은 left, center, right 중 하나여야 합니다.", "text_alignment")
     if options.line_spacing < 0:
-        errors.append("줄 간격은 0 이상이어야 합니다.")
+        error("줄 간격은 0 이상이어야 합니다.", "line_spacing")
     if options.layout_mode not in {"packed", "centered_rows"}:
-        errors.append("아틀라스 배치는 packed 또는 centered_rows여야 합니다.")
+        error("아틀라스 배치는 packed 또는 centered_rows여야 합니다.", "layout_mode")
     if options.sprite_size_mode not in {"tight", "fixed"}:
-        errors.append("문장 영역 방식은 tight 또는 fixed여야 합니다.")
+        error("문장 영역 방식은 tight 또는 fixed여야 합니다.", "sprite_size_mode")
     if options.sprite_size_mode == "fixed" and (
         options.sprite_width <= 0 or options.sprite_height <= 0
     ):
-        errors.append("고정 문장 영역의 폭과 높이는 1 이상이어야 합니다.")
+        error("고정 문장 영역의 폭과 높이는 1 이상이어야 합니다.", "sprite_width")
     if options.vertical_alignment not in {"top", "center", "bottom"}:
-        errors.append("세로 정렬은 top, center, bottom 중 하나여야 합니다.")
+        error("세로 정렬은 top, center, bottom 중 하나여야 합니다.", "vertical_alignment")
     if options.alpha_mode not in {"straight", "premultiplied"}:
-        errors.append("알파 방식은 straight 또는 premultiplied여야 합니다.")
+        error("알파 방식은 straight 또는 premultiplied여야 합니다.", "alpha_mode")
     if options.color_bleed < 0:
-        errors.append("색상 확장 픽셀은 0 이상이어야 합니다.")
+        error("색상 확장 픽셀은 0 이상이어야 합니다.", "color_bleed")
     elif options.alpha_mode == "straight" and options.color_bleed > options.padding:
-        errors.append("색상 확장 픽셀은 패딩보다 클 수 없습니다.")
+        error("색상 확장 픽셀은 패딩보다 클 수 없습니다.", "color_bleed")
 
     try:
         ImageColor.getcolor(options.text_color, "RGBA")
     except ValueError:
-        errors.append("글자색은 #RRGGBBAA 형식이어야 합니다. 예: #FFFFFFFF")
+        error("글자색은 #RRGGBBAA 형식이어야 합니다. 예: #FFFFFFFF", "text_color")
 
     try:
         rendered_font_size = max(1, round(options.font_size * options.render_scale))
         font = ImageFont.truetype(str(options.font_path), rendered_font_size)
     except Exception as exc:
-        errors.append(f"폰트를 열 수 없습니다: {exc}")
-        return {
-            "entries": entries,
-            "errors": errors,
-            "warnings": warnings,
-            "atlas_width": options.atlas_width,
-            "atlas_height": 0,
-            "page_count": 0,
-            "page_heights": [],
-        }
+        error(f"폰트를 열 수 없습니다: {exc}", "font_path")
+        return result(options.atlas_width, [])
 
     measure = ImageDraw.Draw(Image.new("L", (1, 1)))
     rendered_padding = options.rendered_padding
@@ -336,7 +339,7 @@ def inspect_atlas(source: str, options: AtlasOptions) -> dict:
         options.text_alignment if options.text_alignment in {"left", "center", "right"} else "left"
     )
     measured: list[dict] = []
-    for key, text in entries:
+    for number, key, text in rows:
         left, top, right, bottom = _integer_text_bbox(
             measure.multiline_textbbox(
                 (0, 0),
@@ -352,12 +355,14 @@ def inspect_atlas(source: str, options: AtlasOptions) -> dict:
             sprite_width = fixed_sprite_width
             sprite_height = fixed_sprite_height
             if glyph_width > sprite_width:
-                errors.append(
-                    f"'{key}' 문장 폭({glyph_width}px)이 고정 영역 폭({sprite_width}px)보다 큽니다."
+                error(
+                    f"'{key}' 문장 폭({glyph_width}px)이 고정 영역 폭({sprite_width}px)보다 큽니다.",
+                    "sprite_width", number,
                 )
             if glyph_height > sprite_height:
-                errors.append(
-                    f"'{key}' 문장 높이({glyph_height}px)가 고정 영역 높이({sprite_height}px)보다 큽니다."
+                error(
+                    f"'{key}' 문장 높이({glyph_height}px)가 고정 영역 높이({sprite_height}px)보다 큽니다.",
+                    "sprite_height", number,
                 )
         else:
             sprite_width = glyph_width
@@ -365,12 +370,14 @@ def inspect_atlas(source: str, options: AtlasOptions) -> dict:
         cell_width = sprite_width + rendered_padding * 2
         cell_height = sprite_height + rendered_padding * 2
         if cell_width > options.atlas_width:
-            errors.append(
-                f"'{key}' 문장의 폭({cell_width}px)이 아틀라스 폭({options.atlas_width}px)보다 큽니다."
+            error(
+                f"'{key}' 문장의 폭({cell_width}px)이 아틀라스 폭({options.atlas_width}px)보다 큽니다.",
+                "atlas_width", number,
             )
         if cell_height > options.max_atlas_height:
-            errors.append(
-                f"'{key}' 문장의 높이({cell_height}px)가 페이지 최대 높이({options.max_atlas_height}px)보다 큽니다."
+            error(
+                f"'{key}' 문장의 높이({cell_height}px)가 페이지 최대 높이({options.max_atlas_height}px)보다 큽니다.",
+                "max_atlas_height", number,
             )
         if cell_width <= options.atlas_width and cell_height <= options.max_atlas_height:
             measured.append({"cell_width": cell_width, "cell_height": cell_height})
@@ -400,16 +407,21 @@ def inspect_atlas(source: str, options: AtlasOptions) -> dict:
             pass
 
     missing_chars: set[str] = set()
-    for _, text in entries:
-        for char in text:
+    for number, _, text in rows:
+        unsupported = set()
+        for char in set(text):
             if char.isspace() or unicodedata.category(char) in {"Cc", "Cf", "Mn"}:
                 continue
             try:
                 mask = font.getmask(char, mode="L")
                 if not mask.getbbox() or (mask.size, bytes(mask)) in missing_signatures:
-                    missing_chars.add(char)
+                    unsupported.add(char)
             except Exception:
-                missing_chars.add(char)
+                unsupported.add(char)
+        if unsupported:
+            missing_chars.update(unsupported)
+            shown = ", ".join(f"'{c}'(U+{ord(c):04X})" for c in sorted(unsupported)[:20])
+            diagnostics.append(_issue(f"폰트에서 지원되지 않을 수 있는 문자: {shown}", "font_path", number, "warning"))
 
     if missing_chars:
         ordered = sorted(missing_chars, key=ord)
@@ -417,15 +429,7 @@ def inspect_atlas(source: str, options: AtlasOptions) -> dict:
         remainder = f" 외 {len(ordered) - 20}자" if len(ordered) > 20 else ""
         warnings.append(f"선택한 폰트에서 지원되지 않을 수 있는 문자: {shown}{remainder}")
 
-    return {
-        "entries": entries,
-        "errors": errors,
-        "warnings": warnings,
-        "atlas_width": atlas_width,
-        "atlas_height": page_heights[0] if page_heights else 0,
-        "page_count": len(page_heights),
-        "page_heights": page_heights,
-    }
+    return result(atlas_width, page_heights)
 
 
 def load_entries(path: Path) -> list[tuple[str, str]]:
