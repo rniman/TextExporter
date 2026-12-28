@@ -35,6 +35,7 @@ requirements.txt      Python dependencies
 build_release.py      Package a Git commit and test the extracted ZIP
 test_build_release.py Packaging, checksum and rollback tests
 docs/user-guide*.md   User guides bundled with the app
+docs/troubleshooting*.md  Installation, upgrades and troubleshooting
 RELEASING.md          Release procedure for maintainers
 TextExporter.ps1      Windows GUI
 VERSION               Shared app and generator version

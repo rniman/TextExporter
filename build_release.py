@@ -29,6 +29,7 @@ FILES = (
     "sample_texts.json", "output/example/atlas.json", "output/example/atlas_0.png",
     "README.md", "README.en.md", "CHANGELOG.md", "LICENSE",
     "docs/user-guide.md", "docs/user-guide.en.md",
+    "docs/troubleshooting.md", "docs/troubleshooting.en.md",
     "docs/screenshots/editor.png", "docs/screenshots/preview.png",
     "fonts/NotoSansKR-Variable.ttf", "fonts/NotoSansKR-OFL.txt",
     "fonts/GowunBatang-Regular.ttf", "fonts/GowunBatang-OFL.txt",
@@ -69,19 +70,23 @@ def package_files(snapshot: dict[str, bytes], commit: str) -> tuple[str, dict[st
 Git commit {commit}
 
 시작하기
-1. 쓰기 가능한 새 폴더에 ZIP 전체를 풀고 run.bat을 실행하세요.
-2. Windows에서 python 명령으로 Python 3.10 이상을 실행할 수 있어야 합니다.
-   Pillow 10 또는 11이 필요합니다. 미설치 시 처음 실행할 때 인터넷으로 설치합니다.
+업데이트 전에는 기존 폴더를 보존하고 Ctrl+Shift+S로 프로젝트 사본을 저장하세요.
+1. Windows에서 python --version으로 Python 3.10 이상인지 확인하세요.
+2. 쓰기 가능한 새 폴더에 ZIP 전체를 풀고 run.bat을 실행하세요.
+   Pillow 10 또는 11이 필요합니다. 없으면 처음 실행할 때 인터넷으로 설치합니다.
 3. F5로 예제를 확인하고 Ctrl+Enter로 output 폴더에 PNG와 JSON을 생성하세요.
-4. 업데이트 전에는 기존 폴더를 보존하고 작업을 별도 프로젝트로 저장하세요.
-빠른 시작은 README.md, 상세 사용법은 docs/user-guide.md, 변경 이력은 CHANGELOG.md를 참고하세요.
+   기존 프로젝트를 열었다면 생성 전에 출력 폴더를 확인하세요.
+설치, 업데이트, 오류 해결은 docs/troubleshooting.md를 참고하세요.
+빠른 시작은 README.md, 상세 사용법은 docs/user-guide.md, 변경 이력은 CHANGELOG.md에 있습니다.
 
 Quick start
-1. Extract the entire ZIP into a new writable folder and open run.bat.
-2. Windows must be able to run Python 3.10+ using the python command.
+Before upgrading, keep the old folder and save a project copy with Ctrl+Shift+S.
+1. On Windows, run python --version and check for Python 3.10 or later.
+2. Extract the entire ZIP into a new writable folder and open run.bat.
    Pillow 10 or 11 is required. First launch downloads it if missing.
 3. Press F5 to preview and Ctrl+Enter to generate PNG and JSON files in output.
-4. Before upgrading, keep your old folder and save your work as a separate project.
+   If you opened an existing project, check its output path before exporting.
+For installation, upgrades and errors, see docs/troubleshooting.en.md.
 See README.en.md for a quick start, docs/user-guide.en.md for instructions and CHANGELOG.md for release notes.
 """
     files["START_HERE.txt"] = guide.replace("\n", "\r\n").encode("utf-8-sig")

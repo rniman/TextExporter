@@ -40,7 +40,8 @@ class ReleaseTests(unittest.TestCase):
     def test_bundled_document_links(self):
         # This test also runs inside the extracted ZIP, without developer docs.
         for name in ("README.md", "README.en.md", "CHANGELOG.md",
-                     "docs/user-guide.md", "docs/user-guide.en.md"):
+                     "docs/user-guide.md", "docs/user-guide.en.md",
+                     "docs/troubleshooting.md", "docs/troubleshooting.en.md"):
             document = ROOT / name
             text = document.read_text(encoding="utf-8")
             for link in re.findall(r"\]\(([^)]+)\)", text):
@@ -54,6 +55,15 @@ class ReleaseTests(unittest.TestCase):
                         headings = re.findall(r"^#+ (.+)$", target.read_text(encoding="utf-8"), re.M)
                         self.assertIn(anchor, [h.lower().replace(",", "").replace(" ", "-") for h in headings])
 
+    def test_troubleshooting_commands_match_across_languages(self):
+        def commands(name):
+            text = (ROOT / "docs" / name).read_text(encoding="utf-8")
+            return re.findall(r"```powershell\n(.*?)\n```", text, re.S)
+
+        steps = commands("troubleshooting.md")
+        self.assertTrue(steps)
+        self.assertEqual(steps, commands("troubleshooting.en.md"))
+
     def test_documented_version_and_coordinates_match_the_example(self):
         self.assertIn(f"## {APP_VERSION}\n", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
         for suffix in (".md", ".en.md"):
@@ -63,6 +73,7 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn(f"TextExporter-v{APP_VERSION}-windows.zip", readme)
                 guide = "docs/user-guide" + suffix
                 self.assertIn(f"]({guide})", readme)
+                self.assertIn(f"](docs/troubleshooting{suffix})", readme)
                 text = (ROOT / guide).read_text(encoding="utf-8")
                 snippet = json.loads(text.split("```json\n", 1)[1].split("```", 1)[0])
                 for field, value in snippet["textures"][0].items():

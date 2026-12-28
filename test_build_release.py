@@ -33,9 +33,10 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(self.files["run.bat"], b"@echo off\r\n")
         self.assertIn(self.commit.encode(), self.files["START_HERE.txt"])
         for suffix in (".md", ".en.md"):
-            guide = "docs/user-guide" + suffix
-            self.assertIn(guide, self.files)
-            self.assertIn(guide.encode(), self.files["START_HERE.txt"])
+            for topic in ("user-guide", "troubleshooting"):
+                guide = f"docs/{topic}{suffix}"
+                self.assertIn(guide, self.files)
+                self.assertIn(guide.encode(), self.files["START_HERE.txt"])
             self.assertNotIn("docs/development" + suffix, self.files)
         self.assertNotIn("RELEASING.md", self.files)
         self.assertNotIn(b"private", self.files.values())

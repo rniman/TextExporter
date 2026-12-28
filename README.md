@@ -4,13 +4,13 @@
 
 게임 메뉴나 대화창에 쓸 고정 문장을 **투명 PNG 아틀라스**와 **DX12용 UV 좌표가 담긴 JSON**으로 내보내는 Windows 도구입니다. 게임에서는 문장 ID로 텍스처 페이지와 표시 영역을 찾습니다.
 
-**[v1.0.0 Windows 다운로드](https://github.com/rniman/TextExporter/releases/tag/v1.0.0)** · [사용 설명서](docs/user-guide.md) · [변경 이력](CHANGELOG.md)
+**[v1.0.0 Windows 다운로드](https://github.com/rniman/TextExporter/releases/tag/v1.0.0)** · [설치와 문제 해결](docs/troubleshooting.md) · [사용 설명서](docs/user-guide.md) · [변경 이력](CHANGELOG.md)
 
 ![미리보기에서 환경 설정 문장의 UV 경계와 패딩을 확인하는 모습](docs/screenshots/preview.png)
 
 ## 빠른 시작
 
-Windows에서 `python` 명령으로 Python 3.10 이상을 실행할 수 있어야 합니다. Pillow 10 또는 11이 필요하며, 설치되어 있지 않으면 첫 실행 시 인터넷으로 설치합니다.
+Windows에서 `python` 명령으로 [Python 3.10 이상](docs/troubleshooting.md#설치와-첫-실행)을 실행할 수 있어야 합니다. Pillow 10 또는 11이 필요하며, 설치되어 있지 않으면 첫 실행 시 인터넷으로 설치합니다.
 
 1. 릴리스의 **Assets**에서 `TextExporter-v1.0.0-windows.zip`을 받고 쓰기 가능한 새 폴더에 모두 풉니다.
 2. `run.bat`을 더블 클릭합니다. 처음에는 [예제 문장](sample_texts.json) 3개가 열립니다.
@@ -22,7 +22,7 @@ Windows에서 `python` 명령으로 Python 3.10 이상을 실행할 수 있어�
 | [`output/atlas_0.png` 예제](output/example/atlas_0.png) | 세 문장을 한 장에 배치한 1024 × 64 투명 텍스처 |
 | [`output/atlas.json` 예제](output/example/atlas.json) | ID별 텍스처 페이지, UV 좌표와 표시 크기 |
 
-편집한 문장과 옵션을 다시 사용하려면 `Ctrl+S`로 프로젝트를 저장하세요. 업데이트 전에는 프로젝트와 기존 프로그램 폴더를 보관하세요.
+편집한 문장과 옵션은 `Ctrl+S`로 프로젝트에 저장하세요. [업데이트할 때](docs/troubleshooting.md#업데이트)는 사본을 열고 이전 출력물을 덮어쓰지 않도록 경로를 확인하세요.
 
 ## 내 문장으로 만들기
 

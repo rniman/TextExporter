@@ -1,6 +1,6 @@
 # DX12 Text Atlas Exporter 사용 설명서
 
-[빠른 시작](../README.md) · [English](user-guide.en.md) · [변경 이력](../CHANGELOG.md)
+[빠른 시작](../README.md) · [설치와 문제 해결](troubleshooting.md) · [English](user-guide.en.md) · [변경 이력](../CHANGELOG.md)
 
 `run.bat`을 실행하고 [예제 문장](../sample_texts.json) 중 두 번째 행인 `menu_options`를 선택하세요. `F5`를 누르면 미리보기에서 **환경 설정**이 고정됩니다. `Ctrl+Enter`를 누르면 파일을 생성하고, `Esc`를 누르면 생성하지 않고 편집기로 돌아갑니다.
 
@@ -237,7 +237,7 @@ UV 원점은 좌측 상단입니다. 게임에서는 ID로 `sprites` 항목을 �
 
 창을 정상적으로 닫으면 옵션, 문장 목록, 출력 경로, 창 크기와 미리보기 상태가 `user_settings.json`에 저장되고 다음 실행 때 복원됩니다. 저장 실패 시 경로와 원인을 표시합니다.
 
-저장할 때 임시 파일을 완성한 뒤 교체하고 직전 설정을 `user_settings.json.bak`에 남깁니다. 설정을 읽지 못하면 원본을 유지하고 `user_settings.recovery-*.json`에 복사를 시도합니다. 손상된 경우 직전 저장본을 불러오며 더 높은 버전의 설정은 그대로 보호합니다. 자동 저장이 중지되면 **다른 이름으로 저장**으로 작업을 보관하세요. 종료 후 원본을 복구하거나 다른 이름으로 옮긴 뒤 다시 실행하면 자동 저장을 재개할 수 있습니다.
+저장할 때 임시 파일을 완성한 뒤 교체하고 직전 설정을 `user_settings.json.bak`에 남깁니다. 설정을 읽지 못하면 원본을 보호하고 자동 저장을 중지합니다. **다른 이름으로 저장**으로 작업을 보관한 뒤 [설정 복구 절차](troubleshooting.md#설정-복구)를 따르세요.
 
 **열기**로 프로젝트를 선택하면 기존 문장과 설정을 교체하기 전에 확인합니다. **저장**은 현재 프로젝트 파일에 바로 저장합니다. 새 프로젝트와 자동 복원된 **이전 작업**은 첫 저장 때 위치를 선택합니다. **다른 이름으로 저장**은 새 파일을 현재 프로젝트로 지정합니다.
 
@@ -251,15 +251,14 @@ UV 원점은 좌측 상단입니다. 게임에서는 ID로 `sprites` 항목을 �
 
 메인 창과 **? 도움말**의 제목 표시줄에서 앱 버전을 확인할 수 있습니다. 도움말의 **사용 설명서**는 이 문서를, **README 열기**는 [빠른 시작](../README.md#빠른-시작)을, **변경 이력**은 [버전별 변경 내용](../CHANGELOG.md)을 엽니다. 출력 JSON의 `generator.version`은 앱 버전이고 `generator.format_version`은 출력 형식 버전입니다.
 
-공개된 v1.0.0 ZIP에서는 **README 열기**로 상세 사용법까지 확인할 수 있습니다.
+**문제 해결**을 누르면 [설치와 복구 안내](troubleshooting.md)가 열립니다. 최초 배포한 v1.0.0 ZIP에서는 **README 열기**로 상세 사용법을 확인할 수 있습니다.
 
 ## 수동 실행
 
-Pillow를 직접 설치하고 실행하려면 프로그램 폴더에서 PowerShell을 열고 다음 명령을 실행하세요.
+프로그램 폴더에서 PowerShell을 열고 런처를 직접 실행할 수 있습니다.
 
 ```powershell
-python -m pip install -r requirements.txt
-powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\launcher.ps1
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\launcher.ps1
 ```
 
-실행 시 Pillow 버전과 글꼴·PNG 모듈을 검사합니다. 지원 범위 밖의 Pillow는 자동으로 변경하지 않습니다. 이 경우 별도 가상환경에서 위 명령을 실행하세요. 시작에 실패하면 오류 창에 원인과 임시 폴더의 로그 경로가 표시됩니다.
+런처는 Pillow가 없을 때만 설치합니다. 시작에 실패하면 [실행 환경 검사](troubleshooting.md#실행-환경-검사)로 원인을 확인하세요. 다른 버전의 Pillow가 필요하다면 [가상환경 안내](troubleshooting.md#가상환경)에 따라 설치하고 실행하세요.

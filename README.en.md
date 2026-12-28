@@ -4,13 +4,13 @@
 
 Export fixed game text, such as menu labels and dialogue, as **transparent PNG atlases and JSON with UV coordinates for DX12**. Look up a text ID to find its texture page and display rectangle.
 
-**[Download v1.0.0 for Windows](https://github.com/rniman/TextExporter/releases/tag/v1.0.0)** · [User guide](docs/user-guide.en.md) · [Changelog](CHANGELOG.md)
+**[Download v1.0.0 for Windows](https://github.com/rniman/TextExporter/releases/tag/v1.0.0)** · [Installation and troubleshooting](docs/troubleshooting.en.md) · [User guide](docs/user-guide.en.md) · [Changelog](CHANGELOG.md)
 
 ![Preview of the Options label with UV bounds and padding visible](docs/screenshots/preview.png)
 
 ## Quick start
 
-On Windows, make sure `python` runs Python 3.10 or later. The app uses Korean labels and requires Pillow 10 or 11. If Pillow is missing, the launcher needs an internet connection to install it on first use.
+On Windows, make sure `python` runs [Python 3.10 or later](docs/troubleshooting.en.md#first-launch). The app uses Korean labels and requires Pillow 10 or 11. If Pillow is missing, the launcher needs internet access to install it on first use.
 
 1. Download `TextExporter-v1.0.0-windows.zip` from the release **Assets** and extract everything into a new writable folder.
 2. Double-click `run.bat`. The editor opens with three [sample entries](sample_texts.json).
@@ -22,7 +22,7 @@ On Windows, make sure `python` runs Python 3.10 or later. The app uses Korean la
 | [`output/atlas_0.png` sample](output/example/atlas_0.png) | One transparent 1024 × 64 texture containing all three labels |
 | [`output/atlas.json` sample](output/example/atlas.json) | Texture page, UV coordinates and display dimensions for each ID |
 
-Press `Ctrl+S` to save your text and settings as a project. Keep the project and the previous application folder when upgrading.
+Press `Ctrl+S` to save your text and settings as a project. [When upgrading](docs/troubleshooting.en.md#upgrade), open a copy and check the output path to avoid overwriting previous exports.
 
 ## Use your own text
 

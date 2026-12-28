@@ -1,6 +1,6 @@
 # DX12 Text Atlas Exporter user guide
 
-[Quick start](../README.en.md) · [한국어](user-guide.md) · [Changelog](../CHANGELOG.md)
+[Quick start](../README.en.md) · [Installation and troubleshooting](troubleshooting.en.md) · [한국어](user-guide.md) · [Changelog](../CHANGELOG.md)
 
 For a first export, open `run.bat` and select the second [sample entry](../sample_texts.json), `menu_options`. Press `F5` to inspect the pinned text. Press `Ctrl+Enter` to generate the atlas or `Esc` to return to the editor without writing files.
 
@@ -237,7 +237,7 @@ To protect autosaved work, only one editor can run from each application folder.
 
 When the window closes normally, options, text entries, the output path, window dimensions, and preview state are saved to `user_settings.json` and restored on the next launch. Save errors display the path and reason.
 
-The app writes a temporary file before replacement and keeps the previous settings in `user_settings.json.bak`. On a load failure, it preserves the original, tries to copy it to `user_settings.recovery-*.json` and pauses autosave. For damaged settings it tries to load the previous backup. Newer versions stay untouched. Use **Save As** to keep your work. Close the app, repair or rename the original file and restart to resume autosave.
+The app writes a temporary file and keeps the previous save in `user_settings.json.bak`. If settings cannot be read, it preserves the original and pauses autosave. Use **Save As** to keep your work, then follow the [settings recovery steps](troubleshooting.en.md#recover-settings).
 
 **Open (열기)** asks before replacing the current entries and settings. **Save (저장)** writes to the active project file. New and automatically restored sessions ask for a destination on first save. **Save As (다른 이름으로 저장)** switches to the new file. The default project extension is `.textatlas.json`.
 
@@ -249,15 +249,14 @@ Legacy `source` projects with only one identifier (the `DX12TextAtlasProject` fo
 
 The editor and **Help (? 도움말)** title bars show the app version. **사용 설명서** opens the [Korean user guide](user-guide.md), **README 열기** opens the [Korean README](../README.md), and **변경 이력** opens the [changelog](../CHANGELOG.md). In the exported JSON, `generator.version` identifies the app release and `generator.format_version` identifies the output format.
 
-In the original v1.0.0 ZIP, **README 열기** opens the full instructions.
+**문제 해결** opens the [Korean troubleshooting guide](troubleshooting.md). In the original v1.0.0 ZIP, **README 열기** opens the full instructions.
 
 ## Manual launch
 
-To install Pillow and start the app manually, run these commands in PowerShell from the application folder.
+Run the launcher from PowerShell in the application folder.
 
 ```powershell
-python -m pip install -r requirements.txt
-powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\launcher.ps1
+powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File .\launcher.ps1
 ```
 
-The launcher checks Python, Pillow, font rendering and PNG support. If the installed Pillow version is outside the supported range, it leaves it unchanged. Run the commands above in a separate virtual environment. Startup errors include the location of a log in the temporary folder.
+The launcher only installs Pillow if it is missing. If startup fails, [check the runtime](troubleshooting.en.md#runtime-check). If you need a different Pillow version, use the [virtual environment instructions](troubleshooting.en.md#virtual-environment) for installation and future launches.

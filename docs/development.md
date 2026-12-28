@@ -35,6 +35,7 @@ requirements.txt      Python 의존성
 build_release.py      커밋 기준 ZIP 생성 및 압축 해제본 검증
 test_build_release.py 패키징, 체크섬 및 복원 검사
 docs/user-guide*.md   배포 ZIP에 포함하는 사용 설명서
+docs/troubleshooting*.md  설치, 업데이트 및 문제 해결 안내
 RELEASING.md          배포 담당자용 절차
 TextExporter.ps1      Windows GUI
 VERSION               앱과 생성기가 공유하는 버전 번호
