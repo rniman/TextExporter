@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -129,6 +130,45 @@ def test_extracted(app: Path, snapshot: dict[str, bytes]) -> None:
             run("powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", name)
 
 
+def publish_distribution(package: Path, checksum: Path) -> None:
+    """Keep both previous artifacts recoverable until the pair is installed."""
+    # Outside the disposable build tree so a failed rollback preserves originals.
+    backup = Path(tempfile.mkdtemp(prefix=".release-backup-", dir=DIST))
+    saved: list[Path] = []
+    installed: list[Path] = []
+    try:
+        for source in (package, checksum):
+            target = DIST / source.name
+            if target.is_symlink() or (target.exists() and not target.is_file()):
+                raise OSError(f"Invalid distribution path: {target}")
+            if target.exists():
+                target.rename(backup / target.name)
+                saved.append(target)
+        for source in (package, checksum):
+            target = DIST / source.name
+            source.rename(target)
+            installed.append(target)
+    except (OSError, KeyboardInterrupt) as error:
+        failures = []
+        for target in reversed(installed):
+            try:
+                target.unlink(missing_ok=True)
+            except OSError as exc:
+                failures.append(str(exc))
+        for target in reversed(saved):
+            try:
+                (backup / target.name).rename(target)
+            except OSError as exc:
+                failures.append(str(exc))
+        if failures:
+            raise RuntimeError(
+                f"Release rollback failed. Recovery folder: {backup}\n" + "\n".join(failures)
+            ) from error
+        backup.rmdir()
+        raise
+    shutil.rmtree(backup)
+
+
 def build() -> None:
     commit, timestamp = git("show", "-s", "--format=%H %ct", "HEAD").decode("ascii").split()
     print(f"Packaging committed files from {commit}", flush=True)
@@ -143,8 +183,7 @@ def build() -> None:
         digest = hashlib.sha256(package.read_bytes()).hexdigest()
         checksum = package.with_suffix(".zip.sha256")
         checksum.write_text(f"{digest}  {package.name}\n", encoding="ascii", newline="\n")
-        package.replace(DIST / package.name)
-        checksum.replace(DIST / checksum.name)
+        publish_distribution(package, checksum)
         print(f"Verified {len(files)} files: {DIST / package.name}\nSHA-256: {digest}")
 
 

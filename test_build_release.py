@@ -1,4 +1,5 @@
 import hashlib
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,6 +63,73 @@ class PackageTests(unittest.TestCase):
         del self.snapshot["fonts/NotoSansKR-OFL.txt"]
         with self.assertRaises(KeyError):
             release.package_files(self.snapshot, self.commit)
+
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_locked_checksum_preserves_previous_distribution(self):
+        with (patch.object(release, "DIST", self.root),
+              patch.object(release, "git", return_value=f"{self.commit} {self.timestamp}".encode()),
+              patch.object(release, "read_snapshot", return_value=self.snapshot),
+              patch.object(release, "test_extracted"), patch("builtins.print")):
+            release.build()
+            package = self.root / f"{self.folder}-windows.zip"
+            checksum = package.with_suffix(".zip.sha256")
+            previous = (package.read_bytes(), checksum.read_bytes())
+            self.snapshot["run.bat"] += b"rem next build\n"
+            with checksum.open("rb"), self.assertRaises(PermissionError):
+                release.build()
+            self.assertEqual((package.read_bytes(), checksum.read_bytes()), previous)
+            self.assertEqual(set(self.root.iterdir()), {package, checksum})
+
+    def test_second_install_failure_rolls_back_existing_and_first_builds(self):
+        stage = self.root / "stage"
+        stage.mkdir()
+        package, checksum = stage / "app.zip", stage / "app.zip.sha256"
+        rename = Path.rename
+
+        def fail_checksum(source, target):
+            if source == checksum:
+                raise PermissionError("simulated checksum install failure")
+            return rename(source, target)
+
+        for existing in (False, True):
+            with self.subTest(existing=existing):
+                for source in (package, checksum):
+                    source.write_bytes(b"new")
+                    if existing:
+                        (self.root / source.name).write_bytes(b"old")
+                with (patch.object(release, "DIST", self.root),
+                      patch.object(Path, "rename", fail_checksum),
+                      self.assertRaises(PermissionError)):
+                    release.publish_distribution(package, checksum)
+                for name in (package.name, checksum.name):
+                    if existing:
+                        self.assertEqual((self.root / name).read_bytes(), b"old")
+                    else:
+                        self.assertFalse((self.root / name).exists())
+                self.assertFalse(list(self.root.glob(".release-backup-*")))
+
+    def test_failed_restore_retains_backup_outside_build_directory(self):
+        rename = Path.rename
+        with tempfile.TemporaryDirectory(dir=self.root) as temp:
+            package, checksum = Path(temp) / "app.zip", Path(temp) / "app.zip.sha256"
+            for source in (package, checksum):
+                source.write_bytes(b"new")
+                (self.root / source.name).write_bytes(b"old")
+
+            def fail_restore(source, target):
+                if source == checksum or (source.parent.name.startswith(".release-backup-")
+                                          and source.name == package.name):
+                    raise PermissionError("simulated failure")
+                return rename(source, target)
+
+            with (patch.object(release, "DIST", self.root),
+                  patch.object(Path, "rename", fail_restore),
+                  self.assertRaises(RuntimeError) as caught):
+                release.publish_distribution(package, checksum)
+        backup, = self.root.glob(".release-backup-*")
+        self.assertIn(str(backup), str(caught.exception))
+        self.assertEqual((backup / package.name).read_bytes(), b"old")
+        self.assertEqual((self.root / checksum.name).read_bytes(), b"old")
 
     def test_failed_checks_leave_previous_distribution_intact(self):
         with (patch.object(release, "DIST", self.root),
