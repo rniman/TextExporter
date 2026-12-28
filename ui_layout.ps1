@@ -96,11 +96,21 @@ Add-UiControl $row $addFontButton 70
 Add-UiControl $row $deleteFontButton 70
 Add-UiControl $row $openFontsButton 100
 $row = New-UiRow $textTab
-Add-UiField $row '크기 (px)' $fontSize 80
-Add-UiControl $row $colorButton 80
-Add-UiControl $row $colorBox 110
-Add-UiField $row '문장 정렬' $textAlignment 130
-Add-UiField $row '줄 간격 (px)' $lineSpacing 70
+Add-UiField $row '크기 (px)' $fontSize 66
+$colorButton.TextAlign = 'MiddleLeft'
+Add-UiControl $row $colorButton 88
+Add-UiControl $row $colorBox 96
+$opacity = New-Object System.Windows.Forms.NumericUpDown
+$opacity.Maximum = 255
+$opacity.Value = 255
+$opacity.AccessibleName = '글자 불투명도'
+$toolTip.SetToolTip($opacity, '불투명도는 0(투명)부터 255(불투명)까지입니다.')
+$row.Controls.Add((New-UiLabel '알파' 32))
+Add-UiControl $row $opacity 58
+$row.Controls.Add((New-UiLabel '문장 정렬' 60))
+Add-UiControl $row $textAlignment 95
+$row.Controls.Add((New-UiLabel '줄 간격 (px)' 75))
+Add-UiControl $row $lineSpacing 58
 $row = New-UiRow $textTab
 Add-UiField $row '문장 영역' $spriteSizeMode 130
 Add-UiField $row '폭 (px)' $spriteWidth 80
@@ -152,8 +162,9 @@ $editActions = New-Object System.Windows.Forms.TableLayoutPanel
 $editActions.Dock = 'Top'
 $editActions.Height = 46
 $editActions.RowCount = 1
-$editActions.ColumnCount = 9
-foreach ($width in @(114, 90, 84, 94, 94, 112, 74, 0, 92)) {
+$toolbarWidths = @(109, 88, 80, 70, 58, 62, 80, 96, 44, 0, 36, 58)
+$editActions.ColumnCount = $toolbarWidths.Count
+foreach ($width in $toolbarWidths) {
     $style = New-Object System.Windows.Forms.ColumnStyle
     if ($width -eq 0) { $style.SizeType = 'Percent'; $style.Width = 100 }
     else { $style.SizeType = 'Absolute'; $style.Width = $width }
@@ -162,18 +173,42 @@ foreach ($width in @(114, 90, 84, 94, 94, 112, 74, 0, 92)) {
 $editorPanel.Controls.Add($editActions)
 $editorTitle = New-UiLabel '문장 0개' 110
 $editorTitle.Font = New-Object System.Drawing.Font('Malgun Gothic', 11, [System.Drawing.FontStyle]::Bold)
-$errorCountLabel = New-UiLabel '오류 0행' 90
-$toolTip.SetToolTip($errorCountLabel, 'ID 또는 문장에 입력 오류가 있는 행 수입니다. 셀에 마우스를 올리면 원인이 표시됩니다.')
-$searchLabel = New-UiLabel 'ID / 문장' 74
+$errorCountLabel = New-Object System.Windows.Forms.CheckBox
+$errorCountLabel.Appearance = 'Button'
+$errorCountLabel.FlatStyle = 'Flat'
+$errorCountLabel.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml('#D4DBE5')
+$errorCountLabel.FlatAppearance.CheckedBackColor = [Drawing.ColorTranslator]::FromHtml('#FFE2D9')
+$errorCountLabel.BackColor = [Drawing.Color]::White
+$errorCountLabel.TextAlign = 'MiddleCenter'
+$errorCountLabel.Height = 32
+$errorCountLabel.AccessibleName = '오류만 보기'
+$toolTip.SetToolTip($errorCountLabel, '오류가 있는 행만 보려면 클릭하세요. 다시 누르면 전체 행이 표시됩니다.')
+function New-EditorButton([string]$text, [string]$hint) {
+    $button = New-Object System.Windows.Forms.Button
+    $button.Text = $text
+    $toolTip.SetToolTip($button, $hint)
+    return $button
+}
+$undoButton = New-EditorButton '실행 취소' '마지막 문장 편집을 취소합니다 (Ctrl+Z).'
+$undoButton.Enabled = $false
+$duplicateButton = New-EditorButton '복제' '선택한 행을 새 ID로 복제합니다 (Ctrl+D).'
+$clearSearchButton = New-EditorButton '×' '검색어와 오류 필터를 모두 지웁니다 (Esc).'
+$clearSearchButton.AccessibleName = '검색과 필터 지우기'
+$originalControls += @($undoButton, $duplicateButton, $clearSearchButton)
+$deleteRowButton.Text = '삭제'
+$searchButton.Text = '다음'
+$searchLabel = New-UiLabel '검색' 44
 $searchLabel.TextAlign = 'MiddleRight'
-foreach ($control in @($editorTitle, $errorCountLabel, $addRowButton, $deleteRowButton, $loadButton,
-                        $exportButton, $searchLabel, $searchBox, $searchButton)) {
+foreach ($control in @($editorTitle, $errorCountLabel, $undoButton, $addRowButton, $duplicateButton, $deleteRowButton,
+                        $loadButton, $exportButton, $searchLabel, $searchBox, $clearSearchButton, $searchButton)) {
     $control.Anchor = 'Left,Right'
     $control.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
     $editActions.Controls.Add($control)
 }
 $searchButton.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6)
 $searchBox.AccessibleName = 'ID 또는 문장 검색'
+$toolTip.SetToolTip($searchBox, 'ID 또는 문장으로 목록을 좁힙니다 (Ctrl+F). Enter는 다음, Shift+Enter는 이전 결과입니다.')
+$toolTip.SetToolTip($searchButton, '다음 검색 결과로 이동합니다 (Enter).')
 $editor.BringToFront()
 $root.Controls.Add($editorPanel, 0, 2)
 
@@ -207,8 +242,18 @@ $footer.Controls.Add($folderActions, 3, 0)
 $status.Dock = 'Fill'
 $status.AutoEllipsis = $true
 $status.Margin = New-Object System.Windows.Forms.Padding(0, 2, 12, 0)
-$footer.Controls.Add($status, 0, 1)
-$footer.SetColumnSpan($status, 2)
+$statusPanel = New-Object System.Windows.Forms.Panel
+$statusPanel.Dock = 'Fill'
+$progressBar = New-Object System.Windows.Forms.ProgressBar
+$progressBar.Dock = 'Bottom'
+$progressBar.Height = 7
+$progressBar.Style = 'Marquee'
+$progressBar.MarqueeAnimationSpeed = 0
+$progressBar.Visible = $false
+$statusPanel.Controls.Add($status)
+$statusPanel.Controls.Add($progressBar)
+$footer.Controls.Add($statusPanel, 0, 1)
+$footer.SetColumnSpan($statusPanel, 2)
 $actionRow = New-Object System.Windows.Forms.FlowLayoutPanel
 $actionRow.Dock = 'Fill'
 $actionRow.FlowDirection = 'RightToLeft'

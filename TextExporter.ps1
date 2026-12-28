@@ -514,13 +514,13 @@ function Get-EditorSource {
 }
 
 $script:updatingRows = $false
-function Invoke-EditorBatch([scriptblock]$change) {
+function Invoke-EditorBatch([scriptblock]$batchAction) {
     $previousSizing = $editor.AutoSizeRowsMode
     $script:updatingRows = $true
     $editor.SuspendLayout()
     try {
         $editor.AutoSizeRowsMode = 'None'
-        & $change
+        & $batchAction
     } finally {
         $script:updatingRows = $false
         $editor.AutoSizeRowsMode = $previousSizing
@@ -631,6 +631,8 @@ function Import-TextEntries([string]$path) {
         if ($choice -notin @('Append', 'Replace')) { return }
         $append = $choice -eq 'Append'
     }
+    Save-EditorRows
+    Reset-EditorFilter
     Set-EditorEntries $entries -Append:$append
     $status.Text = if ($append) { "문장 $($entries.Count)개를 추가했습니다." } else { "문장 $($entries.Count)개를 불러왔습니다." }
 }
@@ -683,40 +685,15 @@ function Update-RowValidation {
             $editor.Rows[$rowIndex].Cells["Id"].ToolTipText = "중복 ID(대소문자 구분 없음): $($pair.Key)"
         }
     }
+    $script:invalidRows = $errorRows
+    if ($script:filterActive) { $filterTimer.Start() }
     $editorTitle.Text = "문장 $($entryCount)개"
     $errorCountLabel.Text = "오류 $($errorRows.Count)행"
     $errorCountLabel.ForeColor = if ($errorRows.Count) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::DarkSlateGray }
     return $entryCount
 }
 
-function Find-NextEditorRow {
-    $query = $searchBox.Text.Trim()
-    if (-not $query) {
-        $status.Text = "검색할 ID 또는 문장 일부를 입력하세요."
-        return
-    }
-    $rows = @($editor.Rows | Where-Object { -not $_.IsNewRow })
-    if ($rows.Count -eq 0) { return }
-    $startIndex = 0
-    if ($editor.CurrentRow -and -not $editor.CurrentRow.IsNewRow) {
-        $startIndex = ($editor.CurrentRow.Index + 1) % $rows.Count
-    }
-    for ($offset = 0; $offset -lt $rows.Count; $offset++) {
-        $row = $rows[($startIndex + $offset) % $rows.Count]
-        $id = [string]$row.Cells["Id"].Value
-        $text = [string]$row.Cells["Text"].Value
-        if ($id.IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
-            $text.IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
-            $editor.ClearSelection()
-            $row.Selected = $true
-            $editor.CurrentCell = $row.Cells["Id"]
-            $editor.FirstDisplayedScrollingRowIndex = $row.Index
-            $status.Text = "검색 결과: $($row.Index + 1)행"
-            return
-        }
-    }
-    $status.Text = "'$query' 검색 결과가 없습니다."
-}
+. (Join-Path $scriptDir "editor_actions.ps1")
 
 function Get-CurrentState {
     return [ordered]@{
@@ -789,7 +766,7 @@ function Apply-State($state) {
     if ($state.max_atlas_height -and $maxAtlasHeight.Items.Contains([string]$state.max_atlas_height)) {
         $maxAtlasHeight.SelectedItem = [string]$state.max_atlas_height
     }
-    if ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{8}$')) {
+    if ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$')) {
         $colorBox.Text = ([string]$state.text_color).ToUpperInvariant()
     }
     if ($null -ne $state.power_of_two_height) { $powerOfTwo.Checked = [bool]$state.power_of_two_height }
@@ -905,17 +882,6 @@ function Get-ExportConfig([string]$targetOutput) {
     }
 }
 
-function Invoke-AtlasCli($config) {
-    $configPath = Join-Path ([IO.Path]::GetTempPath()) ("text-exporter-" + [guid]::NewGuid().ToString() + ".json")
-    try {
-        $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
-        $rawResult = & python (Join-Path $scriptDir "atlas_cli.py") --config $configPath 2>&1
-        if ($LASTEXITCODE -ne 0) { throw ($rawResult -join "`r`n") }
-        return (($rawResult -join "`n") | ConvertFrom-Json)
-    } finally {
-        if (Test-Path -LiteralPath $configPath) { Remove-Item -LiteralPath $configPath -Force }
-    }
-}
 
 function Format-Diagnostics($items) {
     $lines = @($items) | Where-Object { $_ }
@@ -1300,12 +1266,54 @@ $alphaMode.Add_SelectedIndexChanged({
     $colorBleed.Enabled = ($alphaMode.SelectedIndex -eq 0)
 })
 
-$colorButton.Add_Click({
-    $dialog = New-Object System.Windows.Forms.ColorDialog
-    if ($dialog.ShowDialog() -eq "OK") {
-        $colorBox.Text = "#{0:X2}{1:X2}{2:X2}FF" -f $dialog.Color.R, $dialog.Color.G, $dialog.Color.B
+function Update-ColorSample {
+    if ($colorBox.Text -match '^#([0-9a-f]{6})([0-9a-f]{2})?$') {
+        $rgb = [Drawing.ColorTranslator]::FromHtml('#' + $Matches[1])
+        $alpha = if ($Matches[2]) { [Convert]::ToInt32($Matches[2], 16) } else { 255 }
+        $colorButton.Tag = [Drawing.Color]::FromArgb($alpha, $rgb)
+        $opacity.Enabled = $true
+        $opacity.Value = $alpha
+        $colorBox.BackColor = [Drawing.Color]::White
+    } else {
+        $colorButton.Tag = $null
+        $opacity.Enabled = $false
+        $colorBox.BackColor = [Drawing.Color]::MistyRose
+    }
+    $colorButton.Invalidate()
+}
+$colorBox.Add_TextChanged({ Update-ColorSample })
+$opacity.Add_ValueChanged({
+    if ($colorButton.Tag -and $opacity.Value -ne $colorButton.Tag.A) {
+        $colorBox.Text = $colorBox.Text.Substring(0, 7) + ('{0:X2}' -f [int]$opacity.Value)
     }
 })
+$colorButton.Add_Paint({
+    param($sender, $e)
+    $x = $sender.ClientSize.Width - 30
+    $y = [int](($sender.ClientSize.Height - 20) / 2)
+    $g = $e.Graphics
+    $g.FillRectangle([Drawing.Brushes]::White, $x, $y, 20, 20)
+    if ($sender.Tag) {
+        $g.FillRectangle([Drawing.Brushes]::Silver, $x, $y, 10, 10)
+        $g.FillRectangle([Drawing.Brushes]::Silver, ($x + 10), ($y + 10), 10, 10)
+        $brush = [Drawing.SolidBrush]::new($sender.Tag)
+        try { $g.FillRectangle($brush, $x, $y, 20, 20) }
+        finally { $brush.Dispose() }
+    } else {
+        $g.DrawLine([Drawing.Pens]::Firebrick, $x, ($y + 20), ($x + 20), $y)
+    }
+    $g.DrawRectangle([Drawing.Pens]::SlateGray, $x, $y, 20, 20)
+})
+$colorButton.Add_Click({
+    $dialog = New-Object System.Windows.Forms.ColorDialog
+    try {
+        if ($colorButton.Tag) { $dialog.Color = [Drawing.Color]::FromArgb(255, $colorButton.Tag) }
+        if ($dialog.ShowDialog($form) -eq "OK") {
+            $colorBox.Text = "#{0:X2}{1:X2}{2:X2}{3:X2}" -f $dialog.Color.R, $dialog.Color.G, $dialog.Color.B, [int]$opacity.Value
+        }
+    } finally { $dialog.Dispose() }
+})
+Update-ColorSample
 
 $helpButton.Add_Click({
     Show-HelpWindow
@@ -1339,6 +1347,8 @@ $editor.Add_EditingControlShowing({
 })
 
 $addRowButton.Add_Click({
+    Save-EditorRows
+    Reset-EditorFilter
     $rowIndex = $editor.Rows.Add("", "")
     $editor.ClearSelection()
     $editor.CurrentCell = $editor.Rows[$rowIndex].Cells["Id"]
@@ -1346,17 +1356,22 @@ $addRowButton.Add_Click({
     $editor.BeginEdit($true)
 })
 
+function Confirm-RowDeletion([int]$count) {
+    $choice = [System.Windows.Forms.MessageBox]::Show(
+        $form, "선택한 $($count)개 문장을 삭제할까요?",
+        "문장 삭제", "YesNo", "Warning", "Button2"
+    )
+    return $choice -eq "Yes"
+}
+
 $deleteRowButton.Add_Click({
-    $selectedRows = @($editor.SelectedRows | Where-Object { -not $_.IsNewRow } | Sort-Object Index -Descending)
+    $selectedRows = @($editor.SelectedRows | Where-Object { $_.Visible -and -not $_.IsNewRow } | Sort-Object Index -Descending)
     if ($selectedRows.Count -eq 0) {
         $status.Text = "삭제할 행을 선택하세요."
         return
     }
-    $choice = [System.Windows.Forms.MessageBox]::Show(
-        "선택한 $($selectedRows.Count)개 문장을 삭제할까요?",
-        "문장 삭제", "YesNo", "Warning"
-    )
-    if ($choice -ne "Yes") { return }
+    if (-not (Confirm-RowDeletion $selectedRows.Count)) { return }
+    Save-EditorRows
     Invoke-EditorBatch {
         foreach ($row in $selectedRows) { $editor.Rows.RemoveAt($row.Index) }
     }
@@ -1367,15 +1382,6 @@ $editor.Add_KeyDown({
     if ($eventArgs.KeyCode -eq 'Delete' -and -not $editor.IsCurrentCellInEditMode) {
         $eventArgs.SuppressKeyPress = $true
         $deleteRowButton.PerformClick()
-    }
-})
-
-$searchButton.Add_Click({ Find-NextEditorRow })
-$searchBox.Add_KeyDown({
-    param($sender, $eventArgs)
-    if ($eventArgs.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
-        Find-NextEditorRow
-        $eventArgs.SuppressKeyPress = $true
     }
 })
 
@@ -1443,12 +1449,18 @@ function Open-EditorProject([string]$path) {
         throw "텍스트 아틀라스 프로젝트 파일을 선택하세요. 문장 목록은 '가져오기'를 사용하세요."
     }
     if (-not (Confirm-ProjectReplacement)) { return }
+    Reset-EditorFilter
     $previousState = Get-CurrentState
+    $previousRows = @(Get-EditorRowsSnapshot)
     try { $missingFont = Apply-State $state }
     catch {
+        $previousState.source = $null
         [void](Apply-State $previousState)
+        Set-EditorEntries $previousRows
         throw
     }
+    $script:undoHistory.Clear()
+    $undoButton.Enabled = $false
     $projectLabel.Text = [IO.Path]::GetFileName($path)
     $status.Text = "프로젝트를 불러왔습니다: " + $projectLabel.Text
     if ($missingFont) {
@@ -1484,64 +1496,14 @@ $loadButton.Add_Click({
     }
 })
 
-$previewButton.Add_Click({
-    $previewDir = Join-Path ([IO.Path]::GetTempPath()) ("text-exporter-preview-" + [guid]::NewGuid().ToString())
-    try {
-        $config = Get-ExportConfig $previewDir
-        $config.action = "preview"
-        $result = Invoke-AtlasCli $config
-        $errors = Format-Diagnostics $result.errors
-        if ($errors) {
-            $status.Text = "검사 실패: 입력 내용을 확인하세요."
-            [System.Windows.Forms.MessageBox]::Show($errors, "검사 오류", "OK", "Error") | Out-Null
-            return
-        }
-        $status.Text = "검사 완료: 문장 $($result.entry_count)개, 아틀라스 $($result.page_count)페이지"
-        Save-UserSettings
-        Show-AtlasPreview $result
-        Save-UserSettings
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "미리보기 실패", "OK", "Error") | Out-Null
-    } finally {
-        if (Test-Path -LiteralPath $previewDir) { Remove-Item -LiteralPath $previewDir -Recurse -Force }
-    }
-})
-
-$generateButton.Add_Click({
-    try {
-        $config = Get-ExportConfig $outputBox.Text
-        $config.action = "validate"
-        $inspection = Invoke-AtlasCli $config
-        $errors = Format-Diagnostics $inspection.errors
-        if ($errors) {
-            $status.Text = "생성 중단: 입력 오류가 있습니다."
-            [System.Windows.Forms.MessageBox]::Show($errors, "생성 전 검사 오류", "OK", "Error") | Out-Null
-            return
-        }
-        $warnings = Format-Diagnostics $inspection.warnings
-        if ($warnings) {
-            $choice = [System.Windows.Forms.MessageBox]::Show(
-                "$warnings`r`n`r`n경고가 있지만 계속 생성할까요?",
-                "생성 전 검사 경고", "YesNo", "Warning"
-            )
-            if ($choice -ne "Yes") { return }
-        }
-        $config.Remove("action")
-        $result = Invoke-AtlasCli $config
-        $status.Text = "완료: 아틀라스 $($inspection.page_count)페이지, atlas.json"
-        Save-UserSettings
-        Show-ExportResult $result $outputBox.Text ([int]$inspection.page_count)
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "생성 실패", "OK", "Error") | Out-Null
-    }
-})
+. (Join-Path $scriptDir "atlas_tasks.ps1")
 
 $spriteSizeMode.Add_SelectedIndexChanged({ Update-SpriteSizeControls })
 Update-SpriteSizeControls
 Refresh-Fonts
 [void](Update-RowValidation)
 if ($MyInvocation.InvocationName -ne '.') {
-    $form.Add_FormClosing({ Save-UserSettings })
+    $form.Add_FormClosing({ param($sender, $e) if (-not $e.Cancel) { Save-UserSettings } })
     Load-UserSettings
     [void]$form.ShowDialog()
 }

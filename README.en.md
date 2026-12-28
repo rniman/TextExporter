@@ -35,6 +35,10 @@ powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
 
 Use **Collapse settings (설정 접기)** to make more room for the table. **Expand settings (설정 펼치기)** restores the selected tab. The app remembers this preference locally.
 
+The **Text color (글자색)** swatch shows transparency against a checkerboard. The `#RRGGBBAA` field and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
+
+The footer shows the current stage and elapsed time during preview and generation. Editing, starting a second job and closing the window are disabled until the job finishes.
+
 ## Fonts
 
 The selector displays each font as `Family name (filename)`.
@@ -61,6 +65,22 @@ menu_exit=Exit Game
 Keep `menu_start` unchanged when editing or translating its text. IDs may contain only ASCII letters, digits, underscores (`_`), and hyphens (`-`). IDs differing only in case and Windows reserved filenames such as `CON`, `NUL`, and `COM1` are rejected to prevent filename collisions.
 
 The table supports adding rows, deleting multiple selected rows, and searching IDs or text. Duplicate IDs are highlighted in orange; empty or invalid values are highlighted in light red.
+
+### Search and undo
+
+Type part of an ID or entry to filter the table. Click **오류 N행** to show rows with input errors. Both filters can be used together. Click **×** to clear them. **Saving, exporting, previewing and generating include hidden rows.**
+
+**Duplicate (복제)** adds copies below the selection with unique IDs ending in `_copy` or a numbered variation. **Undo (실행 취소)** keeps up to 30 cell edits, additions, duplications, deletions and imports. Opening a project or exiting the app clears the history.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+S / Ctrl+O | Save / open project |
+| Ctrl+F | Focus search |
+| Enter / Shift+Enter / Esc in search | Next match / previous match / clear filters |
+| Ctrl+D | Duplicate selected rows |
+| Ctrl+Z | Undo an editor action, or undo typing in the active field |
+| F5 | Preview and validate |
+| Ctrl+Enter | Generate PNG and JSON |
 
 ### Import and export
 
@@ -200,7 +220,10 @@ Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatla
 ```text
 TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
+editor_actions.ps1    Undo, duplication, filters and shortcuts
+atlas_tasks.ps1       Asynchronous validation, preview and generation
 test_editor.ps1       Editor and import tests
+test_atlas_tasks.ps1  Python CLI integration tests
 atlas_generator.py    Validation, packing, and image generation
 atlas_cli.py          CLI called by the GUI
 help_topics.json      GUI help topics
