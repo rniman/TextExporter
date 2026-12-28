@@ -33,7 +33,7 @@ powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
 - Use the central table to search, edit, import, and export entries.
 - Set the output folder at the bottom, then preview or generate the atlas.
 
-The editor expands when the window is resized. Project open/save controls and help are at the top.
+Use **Collapse settings (설정 접기)** to make more room for the table. **Expand settings (설정 펼치기)** restores the selected tab. The app remembers this preference locally.
 
 ## Fonts
 
@@ -68,7 +68,9 @@ The table supports adding rows, deleting multiple selected rows, and searching I
 - JSON object: `{"menu_start": "Start Game"}`.
 - JSON array: `[{"id": "menu_start", "text": "Start Game"}]`.
 
-Import TXT/JSON into the table or export the current table in either format.
+Choose **Import (가져오기)** and select a TXT or JSON file. If the table already contains entries, choose **Append (목록에 추가)**, **Replace all (전체 교체)**, or **Cancel (취소)**. Duplicates stay in the table for correction. Use **Export (내보내기)** to save the table as TXT or JSON.
+
+The toolbar counts nonblank entries and rows with input errors. A row with several errors counts once. Both the Delete key and the delete button ask for confirmation before removing selected rows.
 
 ### Multiline text
 
@@ -189,7 +191,7 @@ When the window closes normally, options, text entries, the output path, window 
 
 The repository does not include personal settings. A fresh checkout starts with defaults defined in the code: Noto Sans KR, font size 36, atlas width 1024, padding 6, render scale 1×, Straight Alpha, and three sample entries. The default output directory is `output` inside the application folder; no personal absolute path is included in the distributed settings.
 
-Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. Personal project files are also ignored by Git.
+Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. The app asks before replacing the current entries and settings. Personal project files are also ignored by Git.
 
 **Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
 
@@ -198,6 +200,7 @@ Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatla
 ```text
 TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
+test_editor.ps1       Editor and import tests
 atlas_generator.py    Validation, packing, and image generation
 atlas_cli.py          CLI called by the GUI
 help_topics.json      GUI help topics

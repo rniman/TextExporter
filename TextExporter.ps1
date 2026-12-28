@@ -319,7 +319,8 @@ $loadProjectButton.Anchor = "Top,Right"
 $form.Controls.Add($loadProjectButton)
 
 $loadButton = New-Object System.Windows.Forms.Button
-$loadButton.Text = "TXT/JSON 불러오기"
+$loadButton.Text = "가져오기"
+$toolTip.SetToolTip($loadButton, "TXT 또는 JSON 파일의 문장을 추가하거나 목록을 교체합니다.")
 $loadButton.Location = New-Object System.Drawing.Point(660, 283)
 $loadButton.Size = New-Object System.Drawing.Size(150, 28)
 $loadButton.Anchor = "Top,Right"
@@ -337,26 +338,28 @@ $deleteRowButton.Location = New-Object System.Drawing.Point(105, 318)
 $deleteRowButton.Size = New-Object System.Drawing.Size(95, 28)
 $form.Controls.Add($deleteRowButton)
 
-$exportTxtButton = New-Object System.Windows.Forms.Button
-$exportTxtButton.Text = "TXT 내보내기"
-$exportTxtButton.Location = New-Object System.Drawing.Point(215, 318)
-$exportTxtButton.Size = New-Object System.Drawing.Size(110, 28)
-$form.Controls.Add($exportTxtButton)
+$exportButton = New-Object System.Windows.Forms.Button
+$exportButton.Text = "내보내기 ▾"
+$form.Controls.Add($exportButton)
+$exportMenu = New-Object System.Windows.Forms.ContextMenuStrip
+$exportTxtButton = $exportMenu.Items.Add("TXT 내보내기")
+$exportJsonButton = $exportMenu.Items.Add("JSON 내보내기")
+$exportButton.Add_Click({ $exportMenu.Show($exportButton, 0, $exportButton.Height) })
+$form.Add_Disposed({ $exportMenu.Dispose() })
 
-$exportJsonButton = New-Object System.Windows.Forms.Button
-$exportJsonButton.Text = "JSON 내보내기"
-$exportJsonButton.Location = New-Object System.Drawing.Point(330, 318)
-$exportJsonButton.Size = New-Object System.Drawing.Size(120, 28)
-$form.Controls.Add($exportJsonButton)
+$settingsButton = New-Object System.Windows.Forms.Button
+$settingsButton.Text = "설정 접기"
+$form.Controls.Add($settingsButton)
 
 $editor = New-Object System.Windows.Forms.DataGridView
 $editor.Location = New-Object System.Drawing.Point(15, 351)
 $editor.Size = New-Object System.Drawing.Size(795, 308)
 $editor.AllowUserToAddRows = $true
-$editor.AllowUserToDeleteRows = $true
+$editor.AllowUserToDeleteRows = $false
 $editor.AllowUserToResizeRows = $false
 $editor.AutoSizeRowsMode = "AllCells"
-$editor.RowHeadersVisible = $false
+$editor.RowHeadersWidth = 68
+$editor.RowHeadersWidthSizeMode = "DisableResizing"
 $editor.MultiSelect = $true
 $editor.SelectionMode = "FullRowSelect"
 $editor.AutoSizeColumnsMode = "Fill"
@@ -365,12 +368,13 @@ $editor.BorderStyle = "FixedSingle"
 $editor.EditMode = "EditOnKeystrokeOrF2"
 $idColumn = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
 $idColumn.Name = "Id"
-$idColumn.HeaderText = "ID (게임 코드에서 찾을 이름)"
+$idColumn.HeaderText = "ID"
+$idColumn.ToolTipText = "게임 코드에서 문장을 찾을 이름입니다."
 $idColumn.FillWeight = 38
 $idColumn.SortMode = "NotSortable"
 $textColumn = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
 $textColumn.Name = "Text"
-$textColumn.HeaderText = "실제 표시할 문장"
+$textColumn.HeaderText = "문장     (줄바꿈은 Shift+Enter 또는 \n)"
 $textColumn.FillWeight = 62
 $textColumn.SortMode = "NotSortable"
 $textColumn.DefaultCellStyle.WrapMode = "True"
@@ -392,7 +396,7 @@ $status.TextAlign = "MiddleLeft"
 $form.Controls.Add($status)
 
 $openOutputButton = New-Object System.Windows.Forms.Button
-$openOutputButton.Text = "출력 폴더"
+$openOutputButton.Text = "폴더 열기"
 $openOutputButton.Location = New-Object System.Drawing.Point(355, 680)
 $openOutputButton.Size = New-Object System.Drawing.Size(130, 34)
 $openOutputButton.Anchor = "Bottom,Right"
@@ -509,16 +513,33 @@ function Get-EditorSource {
     return ($lines -join "`r`n")
 }
 
-function Set-EditorEntries($entries) {
-    $editor.Rows.Clear()
-    foreach ($entry in $entries) {
-        if ($null -eq $entry) { continue }
-        [void]$editor.Rows.Add([string]$entry.id, [string]$entry.text)
+$script:updatingRows = $false
+function Invoke-EditorBatch([scriptblock]$change) {
+    $previousSizing = $editor.AutoSizeRowsMode
+    $script:updatingRows = $true
+    $editor.SuspendLayout()
+    try {
+        $editor.AutoSizeRowsMode = 'None'
+        & $change
+    } finally {
+        $script:updatingRows = $false
+        $editor.AutoSizeRowsMode = $previousSizing
+        $editor.ResumeLayout($true)
+        [void](Update-RowValidation)
     }
-    [void](Update-RowValidation)
 }
 
-function Set-EditorSource([string]$source) {
+function Set-EditorEntries($entries, [switch]$Append) {
+    Invoke-EditorBatch {
+        if (-not $Append) { $editor.Rows.Clear() }
+        foreach ($entry in $entries) {
+            if ($null -eq $entry) { continue }
+            [void]$editor.Rows.Add([string]$entry.id, [string]$entry.text)
+        }
+    }
+}
+
+function ConvertFrom-EditorSource([string]$source) {
     $entries = New-Object System.Collections.Generic.List[object]
     foreach ($rawLine in $source -split "`r?`n") {
         $line = $rawLine.Trim()
@@ -530,22 +551,107 @@ function Set-EditorSource([string]$source) {
             $entries.Add([PSCustomObject]@{ id = $line; text = "" })
         }
     }
-    Set-EditorEntries $entries
+    return $entries.ToArray()
+}
+
+function Read-TextEntries([string]$path) {
+    $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop
+    if ([string]::IsNullOrWhiteSpace($raw)) { throw "파일이 비어 있습니다." }
+    if ([IO.Path]::GetExtension($path) -ne ".json") {
+        return ConvertFrom-EditorSource $raw
+    }
+
+    $data = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
+    # Windows PowerShell can unwrap a one-element JSON array.
+    if ($raw.TrimStart().StartsWith("[")) {
+        foreach ($item in $data) {
+            if ($item.id -isnot [string] -or $item.text -isnot [string]) {
+                throw "JSON 배열의 각 항목에는 문자열 id와 text가 필요합니다."
+            }
+            [PSCustomObject]@{ id = $item.id; text = (Expand-TextLineBreaks $item.text) }
+        }
+    } elseif ($data -is [PSCustomObject]) {
+        if ($data.format -eq "DX12TextAtlasProject") { throw "프로젝트 파일은 '프로젝트 열기'로 열어 주세요." }
+        foreach ($property in $data.PSObject.Properties) {
+            if ($property.Value -isnot [string]) { throw "JSON 객체의 각 ID에는 문자열 값이 필요합니다." }
+            [PSCustomObject]@{ id = $property.Name; text = (Expand-TextLineBreaks $property.Value) }
+        }
+    } else {
+        throw "문장 목록은 JSON 객체 또는 배열이어야 합니다."
+    }
+}
+
+function Show-ImportChoice([int]$currentCount, [int]$incomingCount) {
+    $dialog = New-Object System.Windows.Forms.Form
+    $dialog.Text = "문장 가져오기"
+    $dialog.StartPosition = "CenterParent"
+    $dialog.FormBorderStyle = "FixedDialog"
+    $dialog.MaximizeBox = $false
+    $dialog.MinimizeBox = $false
+    $dialog.Font = $form.Font
+    $dialog.ClientSize = [Drawing.Size]::new(440, 146)
+    $message = New-UiLabel "현재 문장 $($currentCount)개   /   가져올 문장 $($incomingCount)개" 410
+    $message.Location = [Drawing.Point]::new(16, 12)
+    $message.Font = [Drawing.Font]::new($form.Font, [Drawing.FontStyle]::Bold)
+    $dialog.Controls.Add($message)
+    $hint = New-UiLabel "전체 교체를 선택하면 기존 문장이 모두 사라집니다." 410
+    $hint.Location = [Drawing.Point]::new(16, 44)
+    $dialog.Controls.Add($hint)
+    $x = 76
+    foreach ($option in @('목록에 추가', '전체 교체', '취소')) {
+        $button = New-Object System.Windows.Forms.Button
+        $button.Text = $option
+        $button.Location = [Drawing.Point]::new($x, 94)
+        $button.Size = [Drawing.Size]::new(108, 34)
+        $dialog.Controls.Add($button)
+        $x += 120
+        switch ($option) {
+            '목록에 추가' { $button.DialogResult = 'Yes'; $dialog.AcceptButton = $button }
+            '전체 교체' { $button.DialogResult = 'No' }
+            '취소' { $button.DialogResult = 'Cancel'; $dialog.CancelButton = $button }
+        }
+    }
+    try {
+        switch ($dialog.ShowDialog($form)) {
+            'Yes' { return 'Append' }
+            'No' { return 'Replace' }
+            default { return 'Cancel' }
+        }
+    }
+    finally { $dialog.Dispose() }
+}
+
+function Import-TextEntries([string]$path) {
+    $entries = @(Read-TextEntries $path)
+    if (-not $entries.Count) { throw "가져올 문장이 없습니다." }
+    $currentCount = @(Get-EditorEntries).Count
+    $append = $false
+    if ($currentCount) {
+        $choice = Show-ImportChoice $currentCount $entries.Count
+        if ($choice -notin @('Append', 'Replace')) { return }
+        $append = $choice -eq 'Append'
+    }
+    Set-EditorEntries $entries -Append:$append
+    $status.Text = if ($append) { "문장 $($entries.Count)개를 추가했습니다." } else { "문장 $($entries.Count)개를 불러왔습니다." }
 }
 
 function Update-RowValidation {
+    if ($script:updatingRows) { return }
     $idRows = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[System.Int32]]' ([System.StringComparer]::OrdinalIgnoreCase)
     $reservedIds = @("CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9")
     $entryCount = 0
+    $errorRows = New-Object 'System.Collections.Generic.HashSet[int]'
     foreach ($row in $editor.Rows) {
         if ($row.IsNewRow) { continue }
+        $number = [string]($row.Index + 1)
+        if ($row.HeaderCell.Value -ne $number) { $row.HeaderCell.Value = $number }
         $row.DefaultCellStyle.BackColor = [System.Drawing.Color]::White
         foreach ($cell in $row.Cells) {
             $cell.Style.BackColor = [System.Drawing.Color]::White
             $cell.ToolTipText = ""
         }
         $id = if ($null -eq $row.Cells["Id"].Value) { "" } else { ([string]$row.Cells["Id"].Value).Trim() }
-        $text = if ($null -eq $row.Cells["Text"].Value) { "" } else { ([string]$row.Cells["Text"].Value).Trim() }
+        $text = (Expand-TextLineBreaks ([string]$row.Cells["Text"].Value)).Trim()
         if (-not $id -and -not $text) { continue }
         $entryCount++
         if (-not $id) {
@@ -567,14 +673,19 @@ function Update-RowValidation {
             $row.Cells["Text"].Style.BackColor = [System.Drawing.Color]::MistyRose
             $row.Cells["Text"].ToolTipText = "문장이 비어 있습니다."
         }
+        if ($row.Cells["Id"].ToolTipText -or -not $text) { [void]$errorRows.Add($row.Index) }
     }
     foreach ($pair in $idRows.GetEnumerator()) {
         if ($pair.Value.Count -lt 2) { continue }
         foreach ($rowIndex in $pair.Value) {
+            [void]$errorRows.Add($rowIndex)
             $editor.Rows[$rowIndex].Cells["Id"].Style.BackColor = [System.Drawing.Color]::LightSalmon
             $editor.Rows[$rowIndex].Cells["Id"].ToolTipText = "중복 ID(대소문자 구분 없음): $($pair.Key)"
         }
     }
+    $editorTitle.Text = "문장 $($entryCount)개"
+    $errorCountLabel.Text = "오류 $($errorRows.Count)행"
+    $errorCountLabel.ForeColor = if ($errorRows.Count) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::DarkSlateGray }
     return $entryCount
 }
 
@@ -707,7 +818,7 @@ function Apply-State($state) {
         $scaleName = ([double]$state.render_scale).ToString("0.#", [System.Globalization.CultureInfo]::InvariantCulture) + "x"
         if ($renderScale.Items.Contains($scaleName)) { $renderScale.SelectedItem = $scaleName }
     }
-    if ($null -ne $state.source) { Set-EditorSource ([string]$state.source) }
+    if ($null -ne $state.source) { Set-EditorEntries @(ConvertFrom-EditorSource ([string]$state.source)) }
 
     if ($state.window_width -and $state.window_height) {
         $savedWidth = [Math]::Max($form.MinimumSize.Width, [int]$state.window_width)
@@ -717,17 +828,19 @@ function Apply-State($state) {
     return $missingFont
 }
 
-function Write-StateFile([string]$path) {
-    Get-CurrentState | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8
+function Write-StateFile([string]$path, $state = (Get-CurrentState)) {
+    $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
 }
 
 function Read-StateFile([string]$path) {
-    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json)
+    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop)
 }
 
 function Save-UserSettings {
     try {
-        Write-StateFile $settingsPath
+        $state = Get-CurrentState
+        $state.settings_collapsed = ($root.RowStyles[1].Height -eq 0)
+        Write-StateFile $settingsPath $state
         $script:lastSettingsSaveError = $null
     } catch {
         $reason = $_.Exception.Message
@@ -746,7 +859,10 @@ function Save-UserSettings {
 function Load-UserSettings {
     if (-not (Test-Path -LiteralPath $settingsPath)) { return }
     try {
-        $missingFont = Apply-State (Read-StateFile $settingsPath)
+        $state = Read-StateFile $settingsPath
+        $missingFont = Apply-State $state
+        Set-SettingsCollapsed ([bool]$state.settings_collapsed)
+        $projectLabel.Text = "이전 작업"
         if ($missingFont) {
             $status.Text = "이전 폰트 '$missingFont'가 없어 기본 폰트를 선택했습니다."
         } else {
@@ -928,7 +1044,7 @@ function Show-ExportResult($result, [string]$outputDirectory, [int]$pageCount) {
     $summary = New-Object System.Windows.Forms.Label
     $summary.Location = New-Object System.Drawing.Point(18, 15)
     $summary.Size = New-Object System.Drawing.Size(505, 45)
-    $summary.Text = "PNG와 JSON 생성이 완료되었습니다.`r`n아틀라스 $pageCount페이지  |  $outputDirectory"
+    $summary.Text = "PNG와 JSON 생성이 완료되었습니다.`r`n아틀라스 $($pageCount)페이지  |  $outputDirectory"
     $resultForm.Controls.Add($summary)
 
     $pageCombo = New-Object System.Windows.Forms.ComboBox
@@ -1196,7 +1312,10 @@ $helpButton.Add_Click({
     Save-UserSettings
 })
 
-$editor.Add_CellValueChanged({ [void](Update-RowValidation) })
+$editor.Add_CellValueChanged({
+    param($sender, $eventArgs)
+    if ($eventArgs.ColumnIndex -ge 0) { [void](Update-RowValidation) }
+})
 $editor.Add_RowsAdded({ [void](Update-RowValidation) })
 $editor.Add_RowsRemoved({ [void](Update-RowValidation) })
 $editor.Add_DataError({ param($sender, $eventArgs) $eventArgs.ThrowException = $false })
@@ -1238,9 +1357,17 @@ $deleteRowButton.Add_Click({
         "문장 삭제", "YesNo", "Warning"
     )
     if ($choice -ne "Yes") { return }
-    foreach ($row in $selectedRows) { $editor.Rows.RemoveAt($row.Index) }
-    [void](Update-RowValidation)
+    Invoke-EditorBatch {
+        foreach ($row in $selectedRows) { $editor.Rows.RemoveAt($row.Index) }
+    }
     $status.Text = "$($selectedRows.Count)개 문장을 삭제했습니다."
+})
+$editor.Add_KeyDown({
+    param($sender, $eventArgs)
+    if ($eventArgs.KeyCode -eq 'Delete' -and -not $editor.IsCurrentCellInEditMode) {
+        $eventArgs.SuppressKeyPress = $true
+        $deleteRowButton.PerformClick()
+    }
 })
 
 $searchButton.Add_Click({ Find-NextEditorRow })
@@ -1295,11 +1422,43 @@ $saveProjectButton.Add_Click({
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
         Write-StateFile $dialog.FileName
+        $projectLabel.Text = [IO.Path]::GetFileName($dialog.FileName)
         $status.Text = "프로젝트 저장됨: " + [IO.Path]::GetFileName($dialog.FileName)
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "프로젝트 저장 실패", "OK", "Error") | Out-Null
     }
 })
+
+function Confirm-ProjectReplacement {
+    $choice = [System.Windows.Forms.MessageBox]::Show(
+        $form, "현재 문장과 설정을 선택한 프로젝트로 교체할까요?`r`n저장하지 않은 변경 사항은 사라집니다.",
+        "프로젝트 열기", "YesNo", "Warning", "Button2"
+    )
+    return $choice -eq "Yes"
+}
+
+function Open-EditorProject([string]$path) {
+    $state = Read-StateFile $path
+    if ($state.source -isnot [string] -or ($state.format -and $state.format -ne 'DX12TextAtlasProject')) {
+        throw "텍스트 아틀라스 프로젝트 파일을 선택하세요. 문장 목록은 '가져오기'를 사용하세요."
+    }
+    if (-not (Confirm-ProjectReplacement)) { return }
+    $previousState = Get-CurrentState
+    try { $missingFont = Apply-State $state }
+    catch {
+        [void](Apply-State $previousState)
+        throw
+    }
+    $projectLabel.Text = [IO.Path]::GetFileName($path)
+    $status.Text = "프로젝트를 불러왔습니다: " + $projectLabel.Text
+    if ($missingFont) {
+        [System.Windows.Forms.MessageBox]::Show(
+            "프로젝트의 폰트 '$missingFont'가 등록되어 있지 않아 현재 기본 폰트를 사용합니다.",
+            "폰트 없음", "OK", "Warning"
+        ) | Out-Null
+    }
+    Save-UserSettings
+}
 
 $loadProjectButton.Add_Click({
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
@@ -1308,15 +1467,7 @@ $loadProjectButton.Add_Click({
     $dialog.InitialDirectory = $scriptDir
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
-        $missingFont = Apply-State (Read-StateFile $dialog.FileName)
-        $status.Text = "프로젝트를 불러왔습니다: " + [IO.Path]::GetFileName($dialog.FileName)
-        if ($missingFont) {
-            [System.Windows.Forms.MessageBox]::Show(
-                "프로젝트의 폰트 '$missingFont'가 등록되어 있지 않아 현재 기본 폰트를 사용합니다.",
-                "폰트 없음", "OK", "Warning"
-            ) | Out-Null
-        }
-        Save-UserSettings
+        Open-EditorProject $dialog.FileName
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "프로젝트 열기 실패", "OK", "Error") | Out-Null
     }
@@ -1327,23 +1478,7 @@ $loadButton.Add_Click({
     $dialog.Filter = "텍스트/JSON (*.txt;*.json)|*.txt;*.json|모든 파일 (*.*)|*.*"
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
-        if ([IO.Path]::GetExtension($dialog.FileName).ToLowerInvariant() -eq ".json") {
-            $data = Get-Content -LiteralPath $dialog.FileName -Raw -Encoding UTF8 | ConvertFrom-Json
-            $entries = New-Object System.Collections.Generic.List[object]
-            if ($data -is [System.Array]) {
-                foreach ($item in $data) {
-                    $entries.Add([PSCustomObject]@{ id = [string]$item.id; text = (Expand-TextLineBreaks ([string]$item.text)) })
-                }
-            } else {
-                foreach ($property in $data.PSObject.Properties) {
-                    $entries.Add([PSCustomObject]@{ id = [string]$property.Name; text = (Expand-TextLineBreaks ([string]$property.Value)) })
-                }
-            }
-            Set-EditorEntries $entries
-        } else {
-            Set-EditorSource (Get-Content -LiteralPath $dialog.FileName -Raw -Encoding UTF8)
-        }
-        $status.Text = "문장 파일을 불러왔습니다."
+        Import-TextEntries $dialog.FileName
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "불러오기 실패", "OK", "Error") | Out-Null
     }
@@ -1404,7 +1539,9 @@ $generateButton.Add_Click({
 $spriteSizeMode.Add_SelectedIndexChanged({ Update-SpriteSizeControls })
 Update-SpriteSizeControls
 Refresh-Fonts
-$form.Add_FormClosing({ Save-UserSettings })
-Load-UserSettings
 [void](Update-RowValidation)
-[void]$form.ShowDialog()
+if ($MyInvocation.InvocationName -ne '.') {
+    $form.Add_FormClosing({ Save-UserSettings })
+    Load-UserSettings
+    [void]$form.ShowDialog()
+}
