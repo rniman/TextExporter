@@ -2,7 +2,7 @@
 
 [한국어](README.md) | English
 
-**v1.0.0-rc.1 · Release candidate** · [Changelog](CHANGELOG.md) · [Sample PNG](output/example/atlas_0.png) · [Sample JSON](output/example/atlas.json)
+**[v1.0.0 · Download for Windows](https://github.com/rniman/TextExporter/releases/tag/v1.0.0)** · [Changelog](CHANGELOG.md) · [Sample PNG](output/example/atlas_0.png) · [Sample JSON](output/example/atlas.json)
 
 A Windows tool that exports fixed text strings as transparent PNG textures and UV metadata for DX12. Edit strings in a WinForms GUI and generate atlases with Python/Pillow.
 
@@ -12,7 +12,7 @@ A Windows tool that exports fixed text strings as transparent PNG textures and U
 
 Requires Windows and Python 3.10 or later. Python must be available through the `python` command. An internet connection is required to install Pillow (`>=10.0,<12`) for the first time.
 
-1. Double-click `run.bat`. It installs Pillow if it is missing.
+1. Extract all files from `TextExporter-v1.0.0-windows.zip` into a new writable folder. Double-click `run.bat` to launch the app and install Pillow if needed.
 2. Select a font and an output folder.
 3. Enter IDs and text in the table.
 4. Click **Preview + Validate (미리보기 + 검사)**.

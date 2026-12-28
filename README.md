@@ -2,7 +2,7 @@
 
 한국어 | [English](README.en.md)
 
-**v1.0.0-rc.1 · 배포 후보** · [변경 이력](CHANGELOG.md) · [예제 PNG](output/example/atlas_0.png) · [예제 JSON](output/example/atlas.json)
+**[v1.0.0 · Windows 다운로드](https://github.com/rniman/TextExporter/releases/tag/v1.0.0)** · [변경 이력](CHANGELOG.md) · [예제 PNG](output/example/atlas_0.png) · [예제 JSON](output/example/atlas.json)
 
 고정 문장을 투명 PNG 텍스처와 DX12용 UV JSON으로 내보내는 Windows 도구입니다. WinForms GUI에서 문장을 편집하고 Python/Pillow가 아틀라스를 생성합니다.
 
@@ -14,7 +14,7 @@
 
 Python은 `python` 명령으로 실행 가능해야 하며, Pillow(`>=10.0,<12`) 최초 설치 시 인터넷 연결이 필요합니다.
 
-1. `run.bat`을 더블 클릭합니다. Python 버전을 확인하고 Pillow가 없을 때만 자동 설치합니다.
+1. `TextExporter-v1.0.0-windows.zip`을 쓰기 가능한 새 폴더에 모두 풀고 `run.bat`을 더블 클릭합니다. Python 버전을 확인하고 Pillow가 없을 때만 자동 설치합니다.
 2. 폰트와 출력 폴더를 선택합니다.
 3. 표에 ID와 문장을 입력합니다.
 4. **미리보기 + 검사**로 결과를 확인합니다.
