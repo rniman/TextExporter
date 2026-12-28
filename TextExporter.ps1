@@ -5,6 +5,8 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$script:appVersion = [IO.File]::ReadAllText((Join-Path $scriptDir 'VERSION')).Trim()
+$script:appTitle = "DX12 Text Atlas Exporter v$script:appVersion"
 . (Join-Path $scriptDir 'ui_theme.ps1')
 $fontsDir = Join-Path $scriptDir "fonts"
 $defaultFontName = "NotoSansKR-Variable.ttf"
@@ -24,7 +26,7 @@ $script:helpWindowHeight = 620
 New-Item -ItemType Directory -Force -Path $fontsDir | Out-Null
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "DX12 Text Atlas Exporter"
+$form.Text = $script:appTitle
 $form.StartPosition = "CenterScreen"
 $form.Size = New-Object System.Drawing.Size(1040, 820)
 $form.MinimumSize = New-Object System.Drawing.Size(940, 720)
@@ -1003,9 +1005,10 @@ function Show-HelpWindow {
     }
 
     $helpForm = New-Object System.Windows.Forms.Form
-    $helpForm.Text = "DX12 Text Atlas Exporter 도움말"
+    $helpForm.Text = "$script:appTitle 도움말"
     $helpForm.StartPosition = "CenterParent"
-    $helpForm.Size = New-Object System.Drawing.Size($script:helpWindowWidth, $script:helpWindowHeight)
+    # Anchor controls at their design size before restoring a saved window size.
+    $helpForm.ClientSize = [Drawing.Size]::new(888, 588)
     $helpForm.MinimumSize = New-Object System.Drawing.Size(700, 450)
     $helpForm.Font = New-Object System.Drawing.Font("Malgun Gothic", 9)
 
@@ -1043,6 +1046,12 @@ function Show-HelpWindow {
     $readmeButton.Anchor = "Bottom,Left"
     $helpForm.Controls.Add($readmeButton)
 
+    $changesButton = New-Object System.Windows.Forms.Button
+    $changesButton.Text = "변경 이력"
+    $changesButton.SetBounds(150, 542, 110, 34)
+    $changesButton.Anchor = "Bottom,Left"
+    $helpForm.Controls.Add($changesButton)
+
     $closeHelpButton = New-Object System.Windows.Forms.Button
     $closeHelpButton.Text = "닫기"
     $closeHelpButton.Location = New-Object System.Drawing.Point(746, 542)
@@ -1050,6 +1059,7 @@ function Show-HelpWindow {
     $closeHelpButton.Anchor = "Bottom,Right"
     $helpForm.Controls.Add($closeHelpButton)
     $helpForm.CancelButton = $closeHelpButton
+    $helpForm.Size = [Drawing.Size]::new($script:helpWindowWidth, $script:helpWindowHeight)
 
     $topicList.Add_SelectedIndexChanged({
         if ($topicList.SelectedIndex -lt 0) { return }
@@ -1061,6 +1071,7 @@ function Show-HelpWindow {
         $content.ScrollToCaret()
     })
     $readmeButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "README.md") $false })
+    $changesButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "CHANGELOG.md") $false })
     $closeHelpButton.Add_Click({ $helpForm.Close() })
     $helpForm.Add_FormClosing({
         $script:helpWindowWidth = $helpForm.Width

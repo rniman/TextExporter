@@ -1,0 +1,54 @@
+import hashlib
+import json
+import re
+import unittest
+from pathlib import Path
+
+from PIL import Image
+
+from atlas_generator import APP_VERSION, _managed_outputs, load_entries
+
+
+ROOT = Path(__file__).resolve().parent
+EXAMPLE = ROOT / "output" / "example"
+
+
+class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        self.metadata = json.loads((EXAMPLE / "atlas.json").read_bytes())
+
+    def test_example_files_match_the_manifest_and_input(self):
+        self.assertEqual(self.metadata["generator"]["version"], APP_VERSION)
+        managed = _managed_outputs(EXAMPLE)
+        self.assertEqual(set(managed), {Path("atlas.json"), Path("atlas_0.png")})
+        texture = self.metadata["textures"][0]
+        image_path = Path(texture["file"])
+        self.assertEqual(hashlib.sha256((EXAMPLE / image_path).read_bytes()).hexdigest(), managed[image_path])
+        sprites = self.metadata["sprites"]
+        self.assertEqual([(key, sprite["text"]) for key, sprite in sprites.items()],
+                         load_entries(ROOT / "sample_texts.json"))
+        with Image.open(EXAMPLE / image_path) as image:
+            w, h = image.size
+            self.assertEqual((w, h), (texture["width"], texture["height"]))
+            self.assertEqual(image.mode, "RGBA")
+            for sprite in sprites.values():
+                x, y = sprite["x"], sprite["y"]
+                right, bottom = x + sprite["width"], y + sprite["height"]
+                self.assertEqual(sprite["uv"], [x / w, y / h, right / w, bottom / h])
+                self.assertIsNotNone(image.getchannel("A").crop((x, y, right, bottom)).getbbox())
+
+    def test_documented_version_and_coordinates_match_the_example(self):
+        self.assertIn(f"## {APP_VERSION}\n", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        for name in ("README.md", "README.en.md"):
+            with self.subTest(document=name):
+                text = (ROOT / name).read_text(encoding="utf-8")
+                self.assertIn(f"v{APP_VERSION}", text)
+                for link in re.findall(r"\]\(([^)]+)\)", text):
+                    if not link.startswith(("https://", "http://", "#")):
+                        self.assertTrue((ROOT / link).is_file(), link)
+                snippet = json.loads(text.split("```json\n", 1)[1].split("```", 1)[0])
+                for field, value in snippet["textures"][0].items():
+                    self.assertEqual(value, self.metadata["textures"][0][field])
+                for key, sprite in snippet["sprites"].items():
+                    for field, value in sprite.items():
+                        self.assertEqual(value, self.metadata["sprites"][key][field])

@@ -11,7 +11,7 @@ function Update-ProjectIndicator {
         -not [string]::Equals($script:savedOptions, (Get-ProjectOptions | ConvertTo-Json -Compress), [StringComparison]::Ordinal)
     $marker = if ($script:projectDirty) { '*' + [char]0x00A0 } else { '' }
     $projectLabel.Text = $marker + $script:projectName
-    $form.Text = "$($projectLabel.Text) - DX12 Text Atlas Exporter"
+    $form.Text = "$($projectLabel.Text) - $script:appTitle"
     $hint = if ($script:projectPath) { $script:projectPath } else { '첫 저장 시 프로젝트 파일을 선택합니다.' }
     if ($script:projectDirty) { $hint = "저장하지 않은 변경 사항이 있습니다.`r`n$hint" }
     $toolTip.SetToolTip($projectLabel, $hint)

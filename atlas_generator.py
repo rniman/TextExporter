@@ -41,6 +41,7 @@ def _parse_text_color(value: str) -> tuple[int, int, int, int]:
 
 
 GENERATOR = "DX12TextAtlasExporter"
+APP_VERSION = Path(__file__).with_name("VERSION").read_text(encoding="utf-8").strip()
 OUTPUT_VERSION = 1
 
 
@@ -59,6 +60,7 @@ def _json_digest(value: object) -> str:
 def _stamp_outputs(directory: Path, metadata: dict) -> None:
     metadata["generator"] = {
         "name": GENERATOR,
+        "version": APP_VERSION,
         "format_version": OUTPUT_VERSION,
         "files": {
             path.relative_to(directory).as_posix(): _digest(path)

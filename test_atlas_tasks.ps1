@@ -78,6 +78,14 @@ try {
     if (-not (Test-Path -LiteralPath "$testPath\atlas_0.png")) { throw 'Preview did not generate output' }
     Test-AtlasShortcut 'Control,Enter' 'generated'
     $metadata = Get-Content -LiteralPath (Join-Path $testPath 'atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $example = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'output\example\atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $script:appVersion -or -not $form.Text.EndsWith("v$script:appVersion") -or
+        $metadata.generator.version -cne $script:appVersion) { throw 'Release version mismatch' }
+    foreach ($field in 'rendering', 'font', 'individual_sprites') {
+        if (($metadata.$field | ConvertTo-Json -Depth 5) -cne ($example.$field | ConvertTo-Json -Depth 5)) {
+            throw "Bundled example differs from editor defaults: $field"
+        }
+    }
     if (@($metadata.sprites.PSObject.Properties).Count -ne 3) { throw 'Filtered export omitted entries' }
     [IO.File]::WriteAllText("$testPath\atlas_0.png", 'foreign')
     Test-AtlasShortcut 'Control,Enter' 'protected'

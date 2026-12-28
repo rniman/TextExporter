@@ -2,7 +2,7 @@
   "texture": {
     "index": 0,
     "file": "atlas_0.png",
-    "width": 512,
+    "width": 1024,
     "height": 64,
     "format": "RGBA8",
     "uv_origin": "top-left",
@@ -11,7 +11,7 @@
       {
         "level": 0,
         "file": "atlas_0.png",
-        "width": 512,
+        "width": 1024,
         "height": 64
       }
     ]
@@ -20,7 +20,7 @@
     {
       "index": 0,
       "file": "atlas_0.png",
-      "width": 512,
+      "width": 1024,
       "height": 64,
       "format": "RGBA8",
       "uv_origin": "top-left",
@@ -29,7 +29,7 @@
         {
           "level": 0,
           "file": "atlas_0.png",
-          "width": 512,
+          "width": 1024,
           "height": 64
         }
       ]
@@ -44,7 +44,11 @@
     "rendered_line_spacing": 4,
     "layout_mode": "packed",
     "trim_width": false,
-    "configured_atlas_width": 512,
+    "sprite_size_mode": "tight",
+    "sprite_width": 512,
+    "sprite_height": 128,
+    "vertical_alignment": "center",
+    "configured_atlas_width": 1024,
     "mipmaps": false,
     "sampling": {
       "mag_filter": "LINEAR",
@@ -82,10 +86,14 @@
       "height": 33,
       "logical_width": 140.0,
       "logical_height": 33.0,
+      "content_x": 6,
+      "content_y": 6,
+      "content_width": 140,
+      "content_height": 33,
       "uv": [
-        0.01171875,
+        0.005859375,
         0.09375,
-        0.28515625,
+        0.142578125,
         0.609375
       ]
     },
@@ -99,10 +107,14 @@
       "height": 33,
       "logical_width": 140.0,
       "logical_height": 33.0,
+      "content_x": 158,
+      "content_y": 6,
+      "content_width": 140,
+      "content_height": 33,
       "uv": [
-        0.30859375,
+        0.154296875,
         0.09375,
-        0.58203125,
+        0.291015625,
         0.609375
       ]
     },
@@ -116,12 +128,25 @@
       "height": 33,
       "logical_width": 140.0,
       "logical_height": 33.0,
+      "content_x": 310,
+      "content_y": 6,
+      "content_width": 140,
+      "content_height": 33,
       "uv": [
-        0.60546875,
+        0.302734375,
         0.09375,
-        0.87890625,
+        0.439453125,
         0.609375
       ]
     }
+  },
+  "generator": {
+    "name": "DX12TextAtlasExporter",
+    "version": "1.0.0-rc.1",
+    "format_version": 1,
+    "files": {
+      "atlas_0.png": "38b4586ee33832474adb9d7f2e732c920ab171dce17f5d36b372bc8b4b4e60dc"
+    },
+    "metadata_sha256": "e080b5403395b587122d57e286ea45e4002f1a6e5faaca3fb9666867ddb16798"
   }
 }

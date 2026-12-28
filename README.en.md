@@ -2,7 +2,11 @@
 
 [한국어](README.md) | English
 
+**v1.0.0-rc.1 · Release candidate** · [Changelog](CHANGELOG.md) · [Sample PNG](output/example/atlas_0.png) · [Sample JSON](output/example/atlas.json)
+
 A Windows tool that exports fixed text strings as transparent PNG textures and UV metadata for DX12. Edit strings in a WinForms GUI and generate atlases with Python/Pillow.
+
+![Editor with the default font and three menu entries, with the Options row selected](docs/screenshots/editor.png)
 
 ## Quick start
 
@@ -14,7 +18,7 @@ Requires Windows and Python 3.10 or later. Python must be available through the 
 4. Click **Preview + Validate (미리보기 + 검사)**.
 5. Click **Generate PNG + JSON (PNG + JSON 생성)**.
 
-Start with atlas width `1024`, padding `6`, render scale `1×`, and Straight Alpha.
+On first launch the table contains three [sample entries](sample_texts.json). Select the second row and press `F5` to pin **Options (환경 설정)** in the preview. The defaults use Noto Sans KR at 36px, a 1024px atlas width, 6px padding, 1× render scale and Straight Alpha.
 
 To install dependencies and launch manually:
 
@@ -153,6 +157,10 @@ Entries that exceed the **Maximum page height (페이지 최대 높이)** are sp
 
 ## Preview and validation
 
+![Dark preview showing the menu_options search result with UV and padding guides](docs/screenshots/preview.png)
+
+This example shows `menu_options` at 200% zoom with **UV 경계** and **패딩** enabled. Click **UV 복사** to copy the pinned sprite's UVs or **표로 이동** to edit its text.
+
 **Preview + Validate (미리보기 + 검사)** checks for:
 
 - Empty values, invalid IDs, and duplicate IDs.
@@ -212,17 +220,19 @@ For 3D text with very large changes in display size, SDF/MSDF is more suitable t
 
 The UV origin is the top-left corner. Look up an entry by ID in `sprites`, select the page indicated by `texture_index`, and draw a quad using its `[u0, v0, u1, v1]` UV rectangle.
 
+This excerpt from the [bundled JSON](output/example/atlas.json) uses the same `menu_options` entry as the preview. Its rectangle starts at (158, 6) and measures 140 × 33px on the [1024 × 64 PNG](output/example/atlas_0.png).
+
 ```json
 {
   "textures": [
-    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 512}
+    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 64}
   ],
   "sprites": {
-    "menu_start": {
+    "menu_options": {
       "texture_index": 0,
-      "uv": [0.01, 0.02, 0.12, 0.08],
-      "logical_width": 112.0,
-      "logical_height": 32.0
+      "uv": [0.154296875, 0.09375, 0.291015625, 0.609375],
+      "logical_width": 140.0,
+      "logical_height": 33.0
     }
   }
 }
@@ -254,12 +264,15 @@ Version 3 projects and local settings store IDs and text separately in an `entri
 
 Legacy `source` projects with only one identifier (the `DX12TextAtlasProject` format marker or numeric version 1 or 2) open as drafts and prompt for a destination on first save. Use **Import (가져오기)** for JSON text dictionaries without either identifier. This preserves `source` as an entry ID.
 
-**Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
+The editor and **Help (? 도움말)** title bars show the app version. **README 열기** opens the Korean README and **변경 이력** opens the [changelog](CHANGELOG.md). In the exported JSON, `generator.version` identifies the app release and `generator.format_version` identifies the output format.
 
 ## Repository structure
 
 ```text
 TextExporter.ps1      Windows GUI
+VERSION               Shared app and generator version
+CHANGELOG.md          Release notes
+docs/screenshots/     Editor and preview screenshots
 ui_layout.ps1         GUI layout
 ui_theme.ps1          Light and dark control colors
 workspace_settings.ps1  Personal presets and theme selection
@@ -289,6 +302,7 @@ check_runtime.py      Python and Pillow compatibility checks
 test_launcher.ps1     Startup and installation tests
 test_settings.ps1     Settings protection and recovery tests
 test_atlas_recovery.py  Output collision and recovery tests
+test_release.py       Version, example and documentation checks
 README.md             Korean documentation
 README.en.md          English documentation
 LICENSE               Project MIT license

@@ -2,7 +2,11 @@
 
 한국어 | [English](README.en.md)
 
+**v1.0.0-rc.1 · 배포 후보** · [변경 이력](CHANGELOG.md) · [예제 PNG](output/example/atlas_0.png) · [예제 JSON](output/example/atlas.json)
+
 고정 문장을 투명 PNG 텍스처와 DX12용 UV JSON으로 내보내는 Windows 도구입니다. WinForms GUI에서 문장을 편집하고 Python/Pillow가 아틀라스를 생성합니다.
+
+![기본 글꼴과 메뉴 문장 3개가 표시된 편집기에서 환경 설정 행 선택](docs/screenshots/editor.png)
 
 ## 빠른 시작
 
@@ -16,7 +20,7 @@ Python은 `python` 명령으로 실행 가능해야 하며, Pillow(`>=10.0,<12`)
 4. **미리보기 + 검사**로 결과를 확인합니다.
 5. **PNG + JSON 생성**을 누릅니다.
 
-처음에는 아틀라스 폭 `1024`, 패딩 `6`, 품질 배율 `1×`, Straight Alpha를 권장합니다.
+처음 실행하면 [예제 문장](sample_texts.json) 3개가 표에 있습니다. 두 번째 행을 선택하고 `F5`를 누르면 미리보기에서 **환경 설정**이 고정됩니다. 기본 설정으로 생성하면 Noto Sans KR 36px, 폭 1024px, 패딩 6px, 품질 배율 1×, Straight Alpha가 적용됩니다.
 
 직접 실행하려면 다음 명령을 사용합니다.
 
@@ -155,6 +159,10 @@ dialog_exit=게임을 종료하시겠습니까?\n저장하지 않은 내용은 �
 
 ## 미리보기와 검사
 
+![다크 모드 미리보기에서 menu_options를 검색하고 UV 경계와 패딩을 표시한 모습](docs/screenshots/preview.png)
+
+위 화면은 `menu_options`를 검색한 뒤 200%로 확대하고 **UV 경계**와 **패딩**을 켠 예입니다. **UV 복사**로 고정한 문장의 좌표를 복사하거나 **표로 이동**으로 해당 문장을 수정할 수 있습니다.
+
 **미리보기 + 검사**는 생성 전에 다음 항목을 확인합니다.
 
 - 빈 값, 잘못된 ID와 중복 ID
@@ -214,17 +222,19 @@ Straight Alpha의 완전 투명 픽셀에 글자 RGB만 확장해 선형 필터�
 
 UV 원점은 좌측 상단입니다. 게임에서는 ID로 `sprites` 항목을 찾고 `texture_index`가 가리키는 페이지와 `[u0, v0, u1, v1]` UV를 사용해 사각형을 그립니다.
 
+아래는 [공식 예제 JSON](output/example/atlas.json)에서 미리보기의 `menu_options`에 필요한 값만 발췌한 것입니다. [1024 × 64 PNG](output/example/atlas_0.png)에서 시작점은 (158, 6)이고 크기는 140 × 33px입니다.
+
 ```json
 {
   "textures": [
-    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 512}
+    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 64}
   ],
   "sprites": {
-    "menu_start": {
+    "menu_options": {
       "texture_index": 0,
-      "uv": [0.01, 0.02, 0.12, 0.08],
-      "logical_width": 112.0,
-      "logical_height": 32.0
+      "uv": [0.154296875, 0.09375, 0.291015625, 0.609375],
+      "logical_width": 140.0,
+      "logical_height": 33.0
     }
   }
 }
@@ -258,12 +268,15 @@ UV 원점은 좌측 상단입니다. 게임에서는 ID로 `sprites` 항목을 �
 
 개인 프로젝트(`*.textatlas.json`)도 Git에서 제외됩니다.
 
-메인 창의 **? 도움말**은 자주 쓰는 설명만 주제별로 보여 줍니다. **README 열기**를 누르면 이 문서가 열립니다. 도움말 본문은 유지보수가 쉽도록 `help_topics.json`에 분리되어 있습니다.
+메인 창과 **? 도움말**의 제목 표시줄에서 앱 버전을 확인할 수 있습니다. 도움말의 **README 열기**는 이 문서를, **변경 이력**은 [버전별 변경 내용](CHANGELOG.md)을 엽니다. 출력 JSON의 `generator.version`은 앱 버전이고 `generator.format_version`은 출력 형식 버전입니다.
 
 ## 저장소 구성
 
 ```text
 TextExporter.ps1      Windows GUI
+VERSION               앱과 생성기가 공유하는 버전 번호
+CHANGELOG.md          배포 버전별 변경 이력
+docs/screenshots/     편집기와 미리보기 화면
 ui_layout.ps1         GUI 레이아웃
 ui_theme.ps1          밝은 테마와 어두운 테마
 workspace_settings.ps1  개인 설정 프리셋과 테마 선택
@@ -284,6 +297,7 @@ test_atlas_diagnostics.py  ID, 행 번호 및 설정 검사 테스트
 atlas_generator.py    검사, 배치와 이미지 생성 엔진
 atlas_cli.py          GUI가 호출하는 CLI
 help_topics.json      GUI 도움말 본문
+sample_texts.json     예제 문장 3개
 fonts/                기본 및 사용자 폰트
 output/example/       기본 출력 예제
 run.bat               Windows 시작 파일
@@ -292,6 +306,7 @@ check_runtime.py      Python과 Pillow 호환성 검사
 test_launcher.ps1     시작 및 설치 흐름 테스트
 test_settings.ps1     설정 보존과 복구 테스트
 test_atlas_recovery.py  출력 충돌과 복구 테스트
+test_release.py       배포 버전, 예제와 문서 일치 검사
 ```
 
 배포용 단일 EXE가 필요하면 별도의 패키징 과정이 필요합니다. 현재 구성은 소스 수정과 문제 확인이 쉬운 BAT 실행 방식을 사용합니다.
