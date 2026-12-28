@@ -250,6 +250,8 @@ If restoration also fails, unrecovered originals are preserved in a `.text-expor
 
 ## Settings, projects, and help
 
+To protect autosaved work, only one editor can run from each application folder. A second launch asks you to use the existing window. The lock is released when the app exits. You can leave the empty `user_settings.json.lock` file in place.
+
 When the window closes normally, options, text entries, the output path, window dimensions, and preview state are saved to `user_settings.json` and restored on the next launch. This personal settings file is ignored by Git. Save errors display the path and reason.
 
 The app writes a temporary file before replacement and keeps the previous settings in `user_settings.json.bak`. On a load failure, it preserves the original, tries to copy it to `user_settings.recovery-*.json` and pauses autosave. For damaged settings it tries to load the previous backup. Newer versions stay untouched. Use **Save As** to keep your work. Close the app, repair or rename the original file and restart to resume autosave.
