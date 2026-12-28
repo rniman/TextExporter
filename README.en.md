@@ -2,7 +2,11 @@
 
 [한국어](README.md) | English
 
+**v1.0.0-rc.1 · Release candidate** · [Changelog](CHANGELOG.md) · [Sample PNG](output/example/atlas_0.png) · [Sample JSON](output/example/atlas.json)
+
 A Windows tool that exports fixed text strings as transparent PNG textures and UV metadata for DX12. Edit strings in a WinForms GUI and generate atlases with Python/Pillow.
+
+![Editor with the default font and three menu entries, with the Options row selected](docs/screenshots/editor.png)
 
 ## Quick start
 
@@ -14,16 +18,16 @@ Requires Windows and Python 3.10 or later. Python must be available through the 
 4. Click **Preview + Validate (미리보기 + 검사)**.
 5. Click **Generate PNG + JSON (PNG + JSON 생성)**.
 
-Start with atlas width `1024`, padding `6`, render scale `1×`, and Straight Alpha.
+On first launch the table contains three [sample entries](sample_texts.json). Select the second row and press `F5` to pin **Options (환경 설정)** in the preview. The defaults use Noto Sans KR at 36px, a 1024px atlas width, 6px padding, 1× render scale and Straight Alpha.
 
 To install dependencies and launch manually:
 
 ```powershell
 python -m pip install -r requirements.txt
-powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
+powershell -NoProfile -STA -ExecutionPolicy Bypass -File .\launcher.ps1
 ```
 
-`run.bat` is a launcher for installation and execution, not a standalone executable. The GUI currently uses Korean labels; this document provides English explanations.
+The launcher checks Python, Pillow, font rendering and PNG support. If the installed Pillow version is outside the supported range, it leaves it unchanged. Run the commands above in a separate virtual environment. Startup errors include the location of a log in the temporary folder. The GUI uses Korean labels.
 
 ## Interface
 
@@ -39,7 +43,7 @@ Click **프리셋 저장** beside the settings tabs to save font, sprite, layout
 
 Use **다크 모드** or **라이트 모드** to switch the editor and preview window theme. The preview background and exported PNG colors stay unchanged. Themes and personal presets are stored only in `user_settings.json`.
 
-The **Text color (글자색)** swatch shows transparency against a checkerboard. The `#RRGGBBAA` field and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
+Enter **Text color (글자색)** as `#RRGGBB` (opaque) or `#RRGGBBAA`. The swatch shows transparency against a checkerboard. The final AA pair and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
 
 The footer shows the current stage and elapsed time during preview and generation. Editing, starting a second job and closing the window are disabled until the job finishes.
 
@@ -153,6 +157,10 @@ Entries that exceed the **Maximum page height (페이지 최대 높이)** are sp
 
 ## Preview and validation
 
+![Dark preview showing the menu_options search result with UV and padding guides](docs/screenshots/preview.png)
+
+This example shows `menu_options` at 200% zoom with **UV 경계** and **패딩** enabled. Click **UV 복사** to copy the pinned sprite's UVs or **표로 이동** to edit its text.
+
 **Preview + Validate (미리보기 + 검사)** checks for:
 
 - Empty values, invalid IDs, and duplicate IDs.
@@ -212,17 +220,19 @@ For 3D text with very large changes in display size, SDF/MSDF is more suitable t
 
 The UV origin is the top-left corner. Look up an entry by ID in `sprites`, select the page indicated by `texture_index`, and draw a quad using its `[u0, v0, u1, v1]` UV rectangle.
 
+This excerpt from the [bundled JSON](output/example/atlas.json) uses the same `menu_options` entry as the preview. Its rectangle starts at (158, 6) and measures 140 × 33px on the [1024 × 64 PNG](output/example/atlas_0.png).
+
 ```json
 {
   "textures": [
-    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 512}
+    {"index": 0, "file": "atlas_0.png", "width": 1024, "height": 64}
   ],
   "sprites": {
-    "menu_start": {
+    "menu_options": {
       "texture_index": 0,
-      "uv": [0.01, 0.02, 0.12, 0.08],
-      "logical_width": 112.0,
-      "logical_height": 32.0
+      "uv": [0.154296875, 0.09375, 0.291015625, 0.609375],
+      "logical_width": 140.0,
+      "logical_height": 33.0
     }
   }
 }
@@ -234,13 +244,15 @@ After generation, the result dialog can open a PNG, `atlas.json`, or the output 
 
 All PNGs and JSON are completed in a temporary staging directory inside the output folder. Existing managed files are then backed up and replaced. If replacement fails, the app attempts to restore the previous output. JSON is installed last to reduce the chance of mismatched textures and metadata.
 
-Old atlas pages, mipmaps, and individual PNGs listed in the previous `atlas.json` are removed only after successful generation. Unrelated files added by the user to `sprites` are preserved.
+The `generator` section of `atlas.json` records the generator name, format version and SHA-256 checksums. Only matching outputs are automatically replaced or removed. When names collide with older, unrelated or edited files, choose **No** to cancel or **Yes** to keep the originals in a `.text-exporter-backup-*` folder and replace the files. Click **Open originals (교체 전 원본 열기)** in the completion dialog to inspect the backup. Unverified stale files are left in place.
 
 If restoration also fails, unrecovered originals are preserved in a `.text-exporter-backup-*` directory inside the output folder. The error message includes its absolute path. Inspect the backup and error details and recover the output before using it.
 
 ## Settings, projects, and help
 
 When the window closes normally, options, text entries, the output path, window dimensions, and preview state are saved to `user_settings.json` and restored on the next launch. This personal settings file is ignored by Git. Save errors display the path and reason.
+
+The app writes a temporary file before replacement and keeps the previous settings in `user_settings.json.bak`. On a load failure, it preserves the original, tries to copy it to `user_settings.recovery-*.json` and pauses autosave. For damaged settings it tries to load the previous backup. Newer versions stay untouched. Use **Save As** to keep your work. Close the app, repair or rename the original file and restart to resume autosave.
 
 The repository does not include personal settings. A fresh checkout starts with defaults defined in the code: Noto Sans KR, font size 36, atlas width 1024, padding 6, render scale 1×, Straight Alpha, and three sample entries. The default output directory is `output` inside the application folder; no personal absolute path is included in the distributed settings.
 
@@ -252,12 +264,15 @@ Version 3 projects and local settings store IDs and text separately in an `entri
 
 Legacy `source` projects with only one identifier (the `DX12TextAtlasProject` format marker or numeric version 1 or 2) open as drafts and prompt for a destination on first save. Use **Import (가져오기)** for JSON text dictionaries without either identifier. This preserves `source` as an entry ID.
 
-**Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
+The editor and **Help (? 도움말)** title bars show the app version. **README 열기** opens the Korean README and **변경 이력** opens the [changelog](CHANGELOG.md). In the exported JSON, `generator.version` identifies the app release and `generator.format_version` identifies the output format.
 
 ## Repository structure
 
 ```text
 TextExporter.ps1      Windows GUI
+VERSION               Shared app and generator version
+CHANGELOG.md          Release notes
+docs/screenshots/     Editor and preview screenshots
 ui_layout.ps1         GUI layout
 ui_theme.ps1          Light and dark control colors
 workspace_settings.ps1  Personal presets and theme selection
@@ -281,7 +296,13 @@ help_topics.json      GUI help topics
 sample_texts.json     Sample text entries
 fonts/                Bundled fonts and local user-added fonts
 output/example/       Bundled output example
-run.bat               Dependency installation and launcher
+run.bat               Windows entry point
+launcher.ps1          Startup checks, installation and error reporting
+check_runtime.py      Python and Pillow compatibility checks
+test_launcher.ps1     Startup and installation tests
+test_settings.ps1     Settings protection and recovery tests
+test_atlas_recovery.py  Output collision and recovery tests
+test_release.py       Version, example and documentation checks
 README.md             Korean documentation
 README.en.md          English documentation
 LICENSE               Project MIT license

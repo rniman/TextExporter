@@ -69,4 +69,5 @@ try {
 } finally {
     $form.Dispose()
     [IO.File]::Delete($settingsPath)
+    [IO.File]::Delete("$settingsPath.bak")
 }

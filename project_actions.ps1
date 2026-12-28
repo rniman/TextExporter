@@ -11,7 +11,7 @@ function Update-ProjectIndicator {
         -not [string]::Equals($script:savedOptions, (Get-ProjectOptions | ConvertTo-Json -Compress), [StringComparison]::Ordinal)
     $marker = if ($script:projectDirty) { '*' + [char]0x00A0 } else { '' }
     $projectLabel.Text = $marker + $script:projectName
-    $form.Text = "$($projectLabel.Text) - DX12 Text Atlas Exporter"
+    $form.Text = "$($projectLabel.Text) - $script:appTitle"
     $hint = if ($script:projectPath) { $script:projectPath } else { '첫 저장 시 프로젝트 파일을 선택합니다.' }
     if ($script:projectDirty) { $hint = "저장하지 않은 변경 사항이 있습니다.`r`n$hint" }
     $toolTip.SetToolTip($projectLabel, $hint)
@@ -44,15 +44,7 @@ function Write-ProjectFile([string]$path) {
     if ([IO.Path]::GetFullPath($path) -eq [IO.Path]::GetFullPath($settingsPath)) {
         throw '개인 설정과 다른 프로젝트 파일을 선택하세요.'
     }
-    # Finish serialization in the same directory before replacing an existing project.
-    $temp = Join-Path ([IO.Path]::GetDirectoryName($path)) ([IO.Path]::GetRandomFileName())
-    try {
-        Write-StateFile $temp
-        if ([IO.File]::Exists($path)) { [IO.File]::Replace($temp, $path, [NullString]::Value) }
-        else { [IO.File]::Move($temp, $path) }
-    } finally {
-        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
-    }
+    Write-StateFile $path
 }
 
 function Show-ProjectSaveError([string]$message) {
@@ -79,15 +71,19 @@ $saveProjectButton.Add_Click({ [void](Save-EditorProject) })
 $saveAsButton.Add_Click({ [void](Save-EditorProject -SaveAs) })
 
 function Show-ProjectCloseChoice {
+    $hint = if ($script:settingsWriteBlocked -or $script:lastSettingsSaveError) {
+        '자동 저장을 사용할 수 없습니다. 아니요를 선택하면 변경 사항이 사라집니다.'
+    } else { '아니요를 선택하면 개인 설정에만 작업이 남습니다.' }
     return [Windows.Forms.MessageBox]::Show(
-        $form, "'$script:projectName'에 변경 사항을 저장할까요?`r`n아니요를 선택하면 개인 설정에만 작업이 남습니다.",
+        $form, "'$script:projectName'에 변경 사항을 저장할까요?`r`n$hint",
         '프로젝트 닫기', 'YesNoCancel', 'Question'
     )
 }
 
 function Confirm-ProjectClose {
     if (-not $editor.EndEdit()) { return $false }
-    if (-not $script:projectPath -or -not $script:projectDirty) { return $true }
+    if (-not $script:projectDirty) { return $true }
+    if (-not $script:projectPath -and -not $script:settingsWriteBlocked -and -not $script:lastSettingsSaveError) { return $true }
     $choice = Show-ProjectCloseChoice
     if ($choice -eq 'Yes') { return Save-EditorProject }
     return $choice -eq 'No'

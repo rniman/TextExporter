@@ -1,8 +1,12 @@
-﻿Add-Type -AssemblyName System.Windows.Forms
+﻿param([string]$PythonPath = 'python')
+
+Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$script:appVersion = [IO.File]::ReadAllText((Join-Path $scriptDir 'VERSION')).Trim()
+$script:appTitle = "DX12 Text Atlas Exporter v$script:appVersion"
 . (Join-Path $scriptDir 'ui_theme.ps1')
 $fontsDir = Join-Path $scriptDir "fonts"
 $defaultFontName = "NotoSansKR-Variable.ttf"
@@ -13,6 +17,8 @@ $bundledFontNames = @(
 )
 $settingsPath = Join-Path $scriptDir "user_settings.json"
 $script:lastSettingsSaveError = $null
+$script:settingsWriteBlocked = $false
+$script:textColorPattern = '\A#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?\z'
 $script:previewBackground = "gray"
 $script:helpTopic = "빠른 시작"
 $script:helpWindowWidth = 900
@@ -20,7 +26,7 @@ $script:helpWindowHeight = 620
 New-Item -ItemType Directory -Force -Path $fontsDir | Out-Null
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = "DX12 Text Atlas Exporter"
+$form.Text = $script:appTitle
 $form.StartPosition = "CenterScreen"
 $form.Size = New-Object System.Drawing.Size(1040, 820)
 $form.MinimumSize = New-Object System.Drawing.Size(940, 720)
@@ -131,7 +137,7 @@ $colorBox.Location = New-Object System.Drawing.Point(618, 92)
 $colorBox.Size = New-Object System.Drawing.Size(100, 25)
 $colorBox.Text = "#FFFFFFFF"
 $form.Controls.Add($colorBox)
-$toolTip.SetToolTip($colorBox, "글자색 RGBA 값입니다. #RRGGBBAA 형식이며 마지막 FF는 완전 불투명을 뜻합니다.")
+$toolTip.SetToolTip($colorBox, "글자색은 #RRGGBB 또는 #RRGGBBAA로 입력하세요. 알파를 생략하면 완전 불투명(FF)입니다.")
 
 $powerOfTwo = New-Object System.Windows.Forms.CheckBox
 $powerOfTwo.Text = "높이를 2의 거듭제곱으로"
@@ -761,7 +767,7 @@ function Set-RenderOptions($state, [switch]$Legacy) {
     }
     if (-not $Legacy -and $state.text_color -is [string]) {
         $colorBox.Text = $state.text_color
-    } elseif ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$')) {
+    } elseif ($state.text_color -and ([string]$state.text_color -cmatch $script:textColorPattern)) {
         $colorBox.Text = ([string]$state.text_color).ToUpperInvariant()
     }
     if ($null -ne $state.power_of_two_height) { $powerOfTwo.Checked = [bool]$state.power_of_two_height }
@@ -812,8 +818,18 @@ function Apply-State($state, [switch]$PersonalSettings) {
     return $missingFont
 }
 
-function Write-StateFile([string]$path, $state = (Get-CurrentState)) {
-    $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
+function Write-StateFile([string]$path, $state = (Get-CurrentState), [switch]$KeepPrevious) {
+    $path = [IO.Path]::GetFullPath($path)
+    $temp = Join-Path ([IO.Path]::GetDirectoryName($path)) ([IO.Path]::GetRandomFileName())
+    try {
+        $json = ConvertTo-Json -InputObject $state -Depth 5 -ErrorAction Stop
+        [IO.File]::WriteAllText($temp, $json, [Text.Encoding]::UTF8)
+        if (-not [IO.File]::Exists($path)) { [IO.File]::Move($temp, $path) }
+        elseif ($KeepPrevious) { [IO.File]::Replace($temp, $path, "$path.bak") }
+        else { [IO.File]::Replace($temp, $path, [NullString]::Value) }
+    } finally {
+        if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
+    }
 }
 
 function Read-StateFile([string]$path) {
@@ -825,13 +841,21 @@ function Read-StateFile([string]$path) {
     return ConvertFrom-Json -InputObject $raw -ErrorAction Stop
 }
 
+function Get-UserSettings {
+    $state = Get-CurrentState
+    $state.settings_collapsed = ($root.RowStyles[1].Height -eq 0)
+    $state.dark_mode = $script:darkMode
+    $state.presets = @($script:presets.psbase.Values)
+    return $state
+}
+
 function Save-UserSettings {
+    if ($script:settingsWriteBlocked) {
+        $status.Text = '개인 설정 자동 저장이 중지되었습니다. 작업은 프로젝트로 저장하세요.'
+        return
+    }
     try {
-        $state = Get-CurrentState
-        $state.settings_collapsed = ($root.RowStyles[1].Height -eq 0)
-        $state.dark_mode = $script:darkMode
-        $state.presets = @($script:presets.psbase.Values)
-        Write-StateFile $settingsPath $state
+        Write-StateFile $settingsPath (Get-UserSettings) -KeepPrevious
         $script:lastSettingsSaveError = $null
     } catch {
         $reason = $_.Exception.Message
@@ -847,22 +871,64 @@ function Save-UserSettings {
     }
 }
 
+function Set-UserSettings($state) {
+    $missingFont = Apply-State $state -PersonalSettings
+    Restore-Workspace $state
+    Set-SettingsCollapsed ([bool]$state.settings_collapsed)
+    Clear-EditorHistory
+    Set-ProjectBaseline '' '이전 작업'
+    return $missingFont
+}
+
+function Show-SettingsRecovery([string]$message) {
+    [void][Windows.Forms.MessageBox]::Show($message, '개인 설정 복구', 'OK', 'Warning')
+}
+
 function Load-UserSettings {
-    if (-not (Test-Path -LiteralPath $settingsPath)) { return }
+    $initial = Get-UserSettings
+    $state = $null
+    $script:settingsWriteBlocked = $true
     try {
+        if (-not (Test-Path -LiteralPath $settingsPath -ErrorAction Stop)) {
+            $script:settingsWriteBlocked = $false
+            return
+        }
         $state = Read-StateFile $settingsPath
-        $missingFont = Apply-State $state -PersonalSettings
-        Restore-Workspace $state
-        Set-SettingsCollapsed ([bool]$state.settings_collapsed)
-        Clear-EditorHistory
-        Set-ProjectBaseline '' '이전 작업'
+        $missingFont = Set-UserSettings $state
+        $script:settingsWriteBlocked = $false
         if ($missingFont) {
             $status.Text = "이전 폰트 '$missingFont'가 없어 기본 폰트를 선택했습니다."
         } else {
             $status.Text = "이전 작업과 설정을 복원했습니다."
         }
     } catch {
-        $status.Text = "이전 설정을 읽지 못해 기본값으로 시작했습니다."
+        $reason = $_.Exception.Message
+        $future = ($state.version -is [int] -or $state.version -is [long]) -and $state.version -gt 3
+        $message = if ($future) { "이 버전에서 지원하지 않는 설정입니다 (v$($state.version)). 최신 앱에서 여세요." }
+                   else { "개인 설정을 읽지 못했습니다.`r`n$reason" }
+        try {
+            $hash = (Get-FileHash -LiteralPath $settingsPath -Algorithm SHA256 -ErrorAction Stop).Hash
+            $copy = Join-Path ([IO.Path]::GetDirectoryName($settingsPath)) "user_settings.recovery-$hash.json"
+            if (-not [IO.File]::Exists($copy)) { [IO.File]::Copy($settingsPath, $copy) }
+            if ((Get-FileHash -LiteralPath $copy -ErrorAction Stop).Hash -ne $hash) { throw '백업 내용이 다릅니다.' }
+            $message += "`r`n`r`n원본 백업 위치`r`n$copy"
+        } catch {
+            $message += "`r`n`r`n백업 실패 · $($_.Exception.Message)"
+        }
+        [void](Set-UserSettings $initial)
+        Set-ProjectBaseline ''
+        $status.Text = '원본 보호를 위해 개인 설정 자동 저장을 중지했습니다.'
+        if (-not $future -and [IO.File]::Exists("$settingsPath.bak")) {
+            try {
+                [void](Set-UserSettings (Read-StateFile "$settingsPath.bak"))
+                $message += "`r`n`r`n직전 저장본을 불러왔습니다. 최근 변경 사항을 확인하세요."
+            } catch {
+                [void](Set-UserSettings $initial)
+                Set-ProjectBaseline ''
+                $message += "`r`n`r`n직전 저장본도 읽지 못했습니다."
+            }
+        }
+        Show-SettingsRecovery "$message`r`n`r`n자동 저장을 중지했습니다. 작업은 프로젝트로 저장하세요. 자동 저장을 다시 사용하려면 앱 종료 후 아래 파일을 복구하거나 다른 이름으로 옮기세요.`r`n$settingsPath"
     }
 }
 
@@ -939,9 +1005,10 @@ function Show-HelpWindow {
     }
 
     $helpForm = New-Object System.Windows.Forms.Form
-    $helpForm.Text = "DX12 Text Atlas Exporter 도움말"
+    $helpForm.Text = "$script:appTitle 도움말"
     $helpForm.StartPosition = "CenterParent"
-    $helpForm.Size = New-Object System.Drawing.Size($script:helpWindowWidth, $script:helpWindowHeight)
+    # Anchor controls at their design size before restoring a saved window size.
+    $helpForm.ClientSize = [Drawing.Size]::new(888, 588)
     $helpForm.MinimumSize = New-Object System.Drawing.Size(700, 450)
     $helpForm.Font = New-Object System.Drawing.Font("Malgun Gothic", 9)
 
@@ -979,6 +1046,12 @@ function Show-HelpWindow {
     $readmeButton.Anchor = "Bottom,Left"
     $helpForm.Controls.Add($readmeButton)
 
+    $changesButton = New-Object System.Windows.Forms.Button
+    $changesButton.Text = "변경 이력"
+    $changesButton.SetBounds(150, 542, 110, 34)
+    $changesButton.Anchor = "Bottom,Left"
+    $helpForm.Controls.Add($changesButton)
+
     $closeHelpButton = New-Object System.Windows.Forms.Button
     $closeHelpButton.Text = "닫기"
     $closeHelpButton.Location = New-Object System.Drawing.Point(746, 542)
@@ -986,6 +1059,7 @@ function Show-HelpWindow {
     $closeHelpButton.Anchor = "Bottom,Right"
     $helpForm.Controls.Add($closeHelpButton)
     $helpForm.CancelButton = $closeHelpButton
+    $helpForm.Size = [Drawing.Size]::new($script:helpWindowWidth, $script:helpWindowHeight)
 
     $topicList.Add_SelectedIndexChanged({
         if ($topicList.SelectedIndex -lt 0) { return }
@@ -997,6 +1071,7 @@ function Show-HelpWindow {
         $content.ScrollToCaret()
     })
     $readmeButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "README.md") $false })
+    $changesButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "CHANGELOG.md") $false })
     $closeHelpButton.Add_Click({ $helpForm.Close() })
     $helpForm.Add_FormClosing({
         $script:helpWindowWidth = $helpForm.Width
@@ -1062,6 +1137,14 @@ function Show-ExportResult($result, [string]$outputDirectory, [int]$pageCount) {
     $closeButton.Size = New-Object System.Drawing.Size(150, 36)
     $resultForm.Controls.Add($closeButton)
     $resultForm.CancelButton = $closeButton
+    if ($result.backup) {
+        $resultForm.ClientSize = [Drawing.Size]::new(540, 228)
+        $openBackup = New-Object System.Windows.Forms.Button
+        $openBackup.Text = '교체 전 원본 열기  ·  ' + [IO.Path]::GetFileName($result.backup)
+        $openBackup.SetBounds(18, 170, 502, 36)
+        $openBackup.Add_Click({ Open-ExternalPath $result.backup $true })
+        $resultForm.Controls.Add($openBackup)
+    }
 
     $openAtlasButton.Add_Click({
         if ($pageCombo.SelectedIndex -ge 0) {
@@ -1153,7 +1236,7 @@ $alphaMode.Add_SelectedIndexChanged({
 })
 
 function Update-ColorSample {
-    if ($colorBox.Text -match '^#([0-9a-f]{6})([0-9a-f]{2})?$') {
+    if ($colorBox.Text -cmatch $script:textColorPattern) {
         $rgb = [Drawing.ColorTranslator]::FromHtml('#' + $Matches[1])
         $alpha = if ($Matches[2]) { [Convert]::ToInt32($Matches[2], 16) } else { 255 }
         $colorButton.Tag = [Drawing.Color]::FromArgb($alpha, $rgb)
@@ -1386,8 +1469,12 @@ if ($MyInvocation.InvocationName -ne '.') {
     $form.Add_FormClosing({
         param($sender, $e)
         if ($e.Cancel) { return }
+        $hadSaveError = [bool]$script:lastSettingsSaveError
         if (-not (Confirm-ProjectClose)) { $e.Cancel = $true; return }
         Save-UserSettings
+        if (-not $hadSaveError -and $script:lastSettingsSaveError -and $script:projectDirty) {
+            $e.Cancel = -not (Confirm-ProjectClose)
+        }
     })
     Load-UserSettings
     [void]$form.ShowDialog()

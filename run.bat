@@ -1,9 +1,8 @@
 @echo off
 cd /d "%~dp0"
-python -c "import PIL" 2>nul || python -m pip install -r requirements.txt
+start "" powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0launcher.ps1"
 if errorlevel 1 (
-  echo Pillow installation failed.
+  echo Unable to start Windows PowerShell.
   pause
   exit /b 1
 )
-start "" powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0TextExporter.ps1"

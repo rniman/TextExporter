@@ -1,7 +1,8 @@
+import tempfile
 import unittest
 from pathlib import Path
 
-from atlas_generator import AtlasOptions, inspect_atlas, parse_entries
+from atlas_generator import AtlasOptions, _parse_text_color, generate_atlas, inspect_atlas, parse_entries
 
 
 FONT = Path(__file__).parent / "fonts" / "NotoSansKR-Variable.ttf"
@@ -9,6 +10,19 @@ BLANK = {"id": "", "text": ""}
 
 
 class AtlasDiagnosticsTests(unittest.TestCase):
+    def test_color_validation_is_identical_for_inspection_and_export(self):
+        self.assertEqual(_parse_text_color("#AbC123"), (171, 193, 35, 255))
+        self.assertEqual(_parse_text_color("#00FF0000"), (0, 255, 0, 0))
+        with tempfile.TemporaryDirectory() as temp:
+            for value in ("red", "#abc", "#abcd", "#123456\n", "#1234567", "#gggggg"):
+                with self.subTest(value=value):
+                    options = AtlasOptions(FONT, text_color=value)
+                    report = inspect_atlas("menu=Start", options)
+                    self.assertEqual(report["diagnostics"][0]["field"], "text_color")
+                    with self.assertRaisesRegex(ValueError, "#RRGGBB"):
+                        generate_atlas([("menu", "Start")], Path(temp), options)
+            self.assertEqual(list(Path(temp).iterdir()), [])
+
     def test_invalid_ids_are_data_not_txt_syntax(self):
         for key in ("#temp", "menu=start", " menu ", "a\nb", "NUL", ""):
             with self.subTest(key=key):

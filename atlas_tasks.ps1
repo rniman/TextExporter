@@ -20,12 +20,15 @@ function Start-AtlasProcess($job, [string]$stage) {
         'generate' { '2/2  PNG 및 JSON 생성 중' }
     }
     $status.Text = $job.Message
-    if ($stage -eq 'generate') { $job.Config.Remove('action') }
+    if ($stage -eq 'generate') {
+        $job.Config.Remove('action')
+        $job.Config.report_conflicts = $true
+    }
     else { $job.Config.action = $stage }
     $job.Config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $job.ConfigPath -Encoding UTF8 -ErrorAction Stop
 
     $info = New-Object System.Diagnostics.ProcessStartInfo
-    $info.FileName = 'python'
+    $info.FileName = $script:PythonPath
     $info.Arguments = '"{0}" --config "{1}"' -f (Join-Path $scriptDir 'atlas_cli.py'), $job.ConfigPath
     $info.CreateNoWindow = $true
     $info.UseShellExecute = $false
@@ -74,6 +77,16 @@ function Confirm-AtlasWarnings([string]$warnings) {
         $form, "$warnings`r`n`r`n경고가 있지만 계속 생성할까요?", '생성 전 검사 경고', 'YesNo', 'Warning'
     )
     return $choice -eq 'Yes'
+}
+
+function Confirm-AtlasOverwrite([string]$directory, [string[]]$files) {
+    $list = ($files | Select-Object -First 10) -join "`r`n"
+    if ($files.Count -gt 10) { $list += "`r`n외 $($files.Count - 10)개" }
+    $message = "이전 생성 결과로 확인할 수 없거나 수정된 파일이 있습니다.`r`n$directory`r`n`r`n$list" +
+        "`r`n`r`n출력 폴더 안에 원본을 백업하고 파일을 교체할까요? 아니요를 선택하면 생성을 취소합니다."
+    return [Windows.Forms.MessageBox]::Show(
+        $form, $message, '기존 파일 교체 확인', 'YesNo', 'Warning', 'Button2'
+    ) -eq 'Yes'
 }
 
 function Start-AtlasJob([switch]$Preview) {
@@ -137,6 +150,16 @@ function Update-AtlasJob {
                 }
             }
             $job.PageCount = [int]$result.page_count
+            Start-AtlasProcess $job 'generate'
+            return
+        }
+        if ($job.Stage -eq 'generate' -and $result.conflicts) {
+            if (-not (Confirm-AtlasOverwrite $job.Config.output_dir $result.conflicts)) {
+                Complete-AtlasJob
+                $status.Text = '생성을 취소했습니다. 기존 파일을 유지합니다.'
+                return
+            }
+            $job.Config.overwrite_token = $result.overwrite_token
             Start-AtlasProcess $job 'generate'
             return
         }
