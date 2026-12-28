@@ -57,15 +57,23 @@ def _json_digest(value: object) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
 
 
+def _required_pngs(metadata: dict) -> set[str]:
+    """Derive the output list from the render plan, even if a file disappeared."""
+    names = {texture["file"] for texture in metadata["textures"]}
+    if not names:
+        raise ValueError("아틀라스 페이지가 없습니다.")
+    for texture in metadata["textures"]:
+        names.update(mip["file"] for mip in texture["mips"])
+    names.update(f"sprites/{name}" for name in metadata["individual_sprites"]["files"])
+    return names
+
+
 def _stamp_outputs(directory: Path, metadata: dict) -> None:
     metadata["generator"] = {
         "name": GENERATOR,
         "version": APP_VERSION,
         "format_version": OUTPUT_VERSION,
-        "files": {
-            path.relative_to(directory).as_posix(): _digest(path)
-            for path in sorted(directory.rglob("*.png"))
-        },
+        "files": {name: _digest(directory / name) for name in sorted(_required_pngs(metadata))},
     }
     metadata["generator"]["metadata_sha256"] = _json_digest(metadata)
 
@@ -86,7 +94,7 @@ def _managed_outputs(directory: Path) -> dict[Path, str]:
         if expected != _json_digest(data):
             return {}
         files = marker["files"]
-        if not isinstance(files, dict):
+        if not isinstance(files, dict) or set(files) != _required_pngs(data):
             return {}
         managed = {Path("atlas.json"): hashlib.sha256(raw).hexdigest()}
         for name, checksum in files.items():
@@ -113,17 +121,23 @@ def _commit_staged_outputs(
     staging_dir: Path, output_dir: Path, overwrite_token: str | None = None
 ) -> Path | None:
     """Install staged outputs, keeping a backup for explicitly approved conflicts."""
-    new_paths = {path.relative_to(staging_dir) for path in staging_dir.rglob("*.png")}
-    new_paths.add(Path("atlas.json"))
+    staged_files = _managed_outputs(staging_dir)
+    if not staged_files:
+        raise OSError("스테이징 atlas.json이 없거나 출력 파일 목록이 올바르지 않습니다.")
+    new_paths = set(staged_files)
     managed = _managed_outputs(output_dir)
     candidates = new_paths | managed.keys()
     existing: dict[Path, str] = {}
     conflicts = {}
-    sprites = output_dir / "sprites"
     if any(path.parent == Path("sprites") for path in candidates):
-        if sprites.is_symlink() or (sprites.exists() and
-                getattr(sprites.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-            raise OSError("연결된 sprites 폴더에는 출력할 수 없습니다.")
+        for sprites in (staging_dir / "sprites", output_dir / "sprites"):
+            if sprites.is_symlink() or (sprites.exists() and
+                    getattr(sprites.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                raise OSError("연결된 sprites 폴더에는 출력할 수 없습니다.")
+    for relative, expected in staged_files.items():
+        staged = staging_dir / relative
+        if staged.is_symlink() or not staged.is_file() or _digest(staged) != expected:
+            raise OSError(f"스테이징 파일이 없거나 변경되었습니다: {relative}")
     for relative in candidates:
         target = output_dir / relative
         if target.is_symlink() or (target.exists() and not target.is_file()):
@@ -164,7 +178,7 @@ def _commit_staged_outputs(
         )
         for relative_path in install_order:
             staged = staging_dir / relative_path
-            if not staged.is_file():
+            if staged.is_symlink() or not staged.is_file():
                 raise OSError(f"스테이징 출력 파일이 없습니다: {relative_path}")
             target = output_dir / relative_path
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -173,6 +187,8 @@ def _commit_staged_outputs(
             # On Windows rename also refuses a destination created after the check.
             os.rename(staged, target)
             installed.append(relative_path)
+            if target.is_symlink() or _digest(target) != staged_files[relative_path]:
+                raise OSError(f"교체 도중 생성 파일이 변경되었습니다: {relative_path}")
         cleanup_backup = not conflicts
         return backup_dir.resolve() if conflicts else None
     except Exception as install_error:

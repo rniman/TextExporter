@@ -66,6 +66,44 @@ class OutputRecoveryTests(unittest.TestCase):
             self.export(export_individual=False)
         self.assertTrue((self.output / "sprites/menu_start.png").exists())
 
+    def test_invalid_staging_never_touches_previous_generation(self):
+        self.export()
+        original = {p.name: p.read_bytes() for p in self.output.iterdir()}
+        render = atlas._generate_atlas_staged
+        for name in ("atlas_0.png", "atlas_0_mip1.png", "sprites/menu_start.png", "atlas.json"):
+            for damage in ("missing", "changed"):
+                with self.subTest(name=name, damage=damage):
+                    def damaged_render(entries, directory, options):
+                        result = render(entries, directory, options)
+                        path = directory / name
+                        if damage == "missing":
+                            path.unlink()
+                        else:
+                            path.write_bytes(b"changed")
+                        return result
+
+                    with (patch.object(atlas, "_generate_atlas_staged", damaged_render),
+                          patch.object(atlas.os, "replace", wraps=atlas.os.replace) as move):
+                        with self.assertRaises(OSError):
+                            self.export(generate_mipmaps=True, export_individual=True)
+                        move.assert_not_called()
+                    self.assertEqual({p.name: p.read_bytes() for p in self.output.iterdir()}, original)
+
+    def test_staged_file_changed_after_validation_rolls_back(self):
+        self.export()
+        original = {p.name: p.read_bytes() for p in self.output.iterdir()}
+        rename = atlas.os.rename
+
+        def corrupt_before_install(source, target):
+            if source.name == "atlas_0.png":
+                source.write_bytes(b"changed after validation")
+            return rename(source, target)
+
+        with patch.object(atlas.os, "rename", side_effect=corrupt_before_install):
+            with self.assertRaisesRegex(OSError, "atlas_0.png"):
+                self.export(text_color="#001122")
+        self.assertEqual({p.name: p.read_bytes() for p in self.output.iterdir()}, original)
+
     def test_edit_during_replacement_rolls_back(self):
         self.export()
         metadata = (self.output / "atlas.json").read_bytes()
@@ -91,14 +129,10 @@ class OutputRecoveryTests(unittest.TestCase):
                 staging = root / "staging"
                 output.mkdir()
                 staging.mkdir()
-                originals = {"atlas_0.png": b"old image"}
-                (output / "atlas_0.png").write_bytes(originals["atlas_0.png"])
-                metadata = {}
-                atlas._stamp_outputs(output, metadata)
-                originals["atlas.json"] = json.dumps(metadata).encode()
-                (output / "atlas.json").write_bytes(originals["atlas.json"])
-                for name, content in originals.items():
-                    (staging / name).write_bytes(b"new " + content)
+                for directory, text in ((output, "old"), (staging, "new")):
+                    atlas._generate_atlas_staged([("title", text)], directory, atlas.AtlasOptions(self.font))
+                originals = {p.name: p.read_bytes() for p in output.iterdir()}
+                replacements = {p.name: p.read_bytes() for p in staging.iterdir()}
                 real_replace = atlas.os.replace
                 real_rename = atlas.os.rename
 
@@ -135,7 +169,7 @@ class OutputRecoveryTests(unittest.TestCase):
                 else:
                     self.assertEqual(backups, [])
                     for name, content in originals.items():
-                        expected = content if failure else b"new " + content
+                        expected = content if failure else replacements[name]
                         self.assertEqual((output / name).read_bytes(), expected)
 
 
