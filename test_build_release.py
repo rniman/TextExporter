@@ -1,0 +1,84 @@
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+
+import build_release as release
+
+
+class PackageTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.commit = "a" * 40
+        self.timestamp = 1767225600
+        self.snapshot = {name: name.encode() for name in release.FILES + release.TESTS}
+        self.snapshot.update({
+            "VERSION": b"1.0.0-rc.1\n",
+            "run.bat": b"@echo off\n",
+            "user_settings.json": b"private",
+            "local.textatlas.json": b"private",
+            "fonts/custom.ttf": b"private",
+            "output/atlas.json": b"private",
+            "output/example/extra.png": b"private",
+        })
+        self.folder, self.files = release.package_files(self.snapshot, self.commit)
+
+    def test_package_has_only_runtime_files_and_bundled_assets(self):
+        self.assertEqual(self.folder, "TextExporter-v1.0.0-rc.1")
+        self.assertEqual(self.files["run.bat"], b"@echo off\r\n")
+        self.assertIn(self.commit.encode(), self.files["START_HERE.txt"])
+        self.assertNotIn(b"private", self.files.values())
+        self.assertFalse(set(release.TESTS).intersection(self.files))
+        self.assertIn("LICENSE", self.files)
+        fonts = [name for name in self.files if name.endswith(".ttf")]
+        self.assertEqual(len(fonts), 3)
+        for font in fonts:
+            self.assertIn(font.split("-")[0] + "-OFL.txt", self.files)
+        self.assertEqual({name for name in self.files if name.startswith("output/")},
+                         {"output/example/atlas_0.png", "output/example/atlas.json"})
+
+    def test_reproducible_zip_rejects_extra_or_changed_entries(self):
+        first, second = self.root / "a.zip", self.root / "b.zip"
+        release.write_zip(first, self.folder, self.files, self.timestamp)
+        release.write_zip(second, self.folder, dict(reversed(self.files.items())), self.timestamp)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        with ZipFile(first, "a") as archive:
+            self.assertEqual(archive.infolist()[0].date_time, (2026, 1, 1, 0, 0, 0))
+            archive.writestr(f"{self.folder}/user_settings.json", b"private")
+        with self.assertRaises(ValueError):
+            release.verify_zip(first, self.folder, self.files, self.root)
+        self.files["run.bat"] = b"changed"
+        with self.assertRaises(ValueError):
+            release.verify_zip(second, self.folder, self.files, self.root)
+        self.assertFalse((self.root / self.folder).exists())
+
+    def test_invalid_version_and_missing_license_are_rejected(self):
+        with self.assertRaises(ValueError):
+            release.package_files({**self.snapshot, "VERSION": b"../bad"}, self.commit)
+        del self.snapshot["fonts/NotoSansKR-OFL.txt"]
+        with self.assertRaises(KeyError):
+            release.package_files(self.snapshot, self.commit)
+
+    def test_failed_checks_leave_previous_distribution_intact(self):
+        with (patch.object(release, "DIST", self.root),
+              patch.object(release, "git", return_value=f"{self.commit} {self.timestamp}".encode()),
+              patch.object(release, "read_snapshot", return_value=self.snapshot),
+              patch.object(release, "test_extracted") as check,
+              patch("builtins.print")):
+            release.build()
+            package = self.root / f"{self.folder}-windows.zip"
+            checksum = package.with_suffix(".zip.sha256")
+            original = package.read_bytes()
+            expected = f"{hashlib.sha256(original).hexdigest()}  {package.name}\n"
+            self.assertEqual(checksum.read_text(encoding="ascii"), expected)
+            self.snapshot["run.bat"] = b"broken"
+            check.side_effect = RuntimeError("failed checks")
+            with self.assertRaises(RuntimeError):
+                release.build()
+            self.assertEqual(package.read_bytes(), original)
+            self.assertEqual(checksum.read_text(encoding="ascii"), expected)
+            self.assertEqual(set(self.root.iterdir()), {package, checksum})
