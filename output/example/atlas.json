@@ -142,11 +142,11 @@
   },
   "generator": {
     "name": "DX12TextAtlasExporter",
-    "version": "1.0.0-rc.1",
+    "version": "1.0.0",
     "format_version": 1,
     "files": {
       "atlas_0.png": "38b4586ee33832474adb9d7f2e732c920ab171dce17f5d36b372bc8b4b4e60dc"
     },
-    "metadata_sha256": "e080b5403395b587122d57e286ea45e4002f1a6e5faaca3fb9666867ddb16798"
+    "metadata_sha256": "4b884253752b2578e479d7485b2318079e1d3310fb1e4131a38886fe76dbd1d8"
   }
 }
