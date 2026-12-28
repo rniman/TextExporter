@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 function Show-AtlasPreview($result) {
     if (-not (Test-Path -LiteralPath $result.atlas) -or $result.entry_count -ne 3) { throw 'Incomplete preview' }
     $script:outcome = 'preview'
+    if ($script:editFromPreview) { return [PSCustomObject]@{ EditId = 'menu_exit' } }
     if ($script:generateFromPreview) { return [Windows.Forms.DialogResult]::OK }
     return [Windows.Forms.DialogResult]::Cancel
 }
@@ -31,7 +32,11 @@ function Test-AtlasShortcut([string]$shortcut, [string]$expected) {
         if ($job.Watch.Elapsed.TotalSeconds -gt 30) { throw 'Job timed out' }
         Start-Sleep -Milliseconds 20
     }
-    if ($script:outcome -ne $expected) { throw "Expected $expected, received $script:outcome $script:details" }
+    if ($expected -eq 'render error') {
+        if ($script:outcome -or -not $script:resultsExpanded -or -not $script:renderIssues.Count) {
+            throw "Expected an inline rendering error, got $script:outcome $script:details"
+        }
+    } elseif ($script:outcome -ne $expected) { throw "Expected $expected, received $script:outcome $script:details" }
     if ($progressBar.Visible -or -not $generateButton.Enabled -or $atlasTimer.Enabled) { throw 'Busy state not cleared' }
     if (Test-Path -LiteralPath $job.ConfigPath) { throw 'Config left behind' }
     if ($job.PreviewDir -and (Test-Path -LiteralPath $job.PreviewDir)) { throw 'Preview left behind' }
@@ -46,11 +51,20 @@ try {
     $searchBox.Text = 'menu_start'
     Update-EditorFilter
     Test-AtlasShortcut 'F5' 'preview'
+    if ($script:renderState -ne 'passed') { throw 'Validation success was not shown' }
     if (Test-Path -LiteralPath $testPath) { throw 'Closing preview wrote output' }
+    $script:editFromPreview = $true
+    Test-AtlasShortcut 'F5' 'preview'
+    if ($script:filterActive -or $editor.CurrentCell.RowIndex -ne 2 -or $editor.CurrentCell.ColumnIndex -ne 1 -or
+        (Test-Path -LiteralPath $testPath)) { throw 'Preview edit did not return to the hidden text cell' }
+    $script:editFromPreview = $false
+    $searchBox.Text = 'menu_start'
+    Update-EditorFilter
     $script:generateFromPreview = $true
     $script:rejectWarnings = $true
     $editor.Rows[0].Cells[1].Value = "Test $([char]0x0378)"
     Test-AtlasShortcut 'F5' 'declined'
+    if ($script:renderIssues[0].severity -ne 'warning' -or $script:renderIssues[0].row -ne 1) { throw 'Missing glyph warning not linked' }
     if (Test-Path -LiteralPath $testPath) { throw 'Preview bypassed warning confirmation' }
     $editor.Rows[0].Cells[1].Value = '게임 시작'
     $script:rejectWarnings = $false
@@ -59,9 +73,43 @@ try {
     Test-AtlasShortcut 'Control,Enter' 'generated'
     $metadata = Get-Content -LiteralPath (Join-Path $testPath 'atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if (@($metadata.sprites.PSObject.Properties).Count -ne 3) { throw 'Filtered export omitted entries' }
-    $editor.Rows[1].Cells[0].Value = 'menu_start'
-    Test-AtlasShortcut 'Control,Enter' '검사 오류'
+    foreach ($invalidId in 'menu_start', '#temp', 'menu=start') {
+        $editor.Rows[1].Cells[0].Value = $invalidId
+        Invoke-EditorShortcut ([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]'Control,Enter'))
+        if ($script:atlasJob -or -not $resultsList.Items.Count) { throw "Invalid ID reached generation: $invalidId" }
+    }
     $editor.Rows[1].Cells[0].Value = 'menu_options'
+    $script:generateFromPreview = $false
+    Reset-EditorFilter
+    $editor.Rows.Insert(1, [object[]]@('',''))
+    $atlasWidth.SelectedItem = '256'
+    $editor.Rows[2].Cells[1].Value = '이미 저장된 데이터가 있습니다. 계속하시겠습니까?'
+    $errorCountLabel.Checked = $true
+    Test-AtlasShortcut 'F5' 'render error'
+    if (-not $editor.Rows[2].Visible -or $editor.Rows[0].Visible -or $filterTimer.Enabled -or
+        $status.Text -notlike '검사 결과*') { throw 'Error filter hid the diagnostic or replaced its message' }
+    $errorCountLabel.Checked = $false
+    $issue = $resultsList.Items[0].Tag
+    if ($issue.row -ne 3 -or $issue.field -ne 'atlas_width' -or $script:inputIssues.Count) { throw 'Incorrect width error' }
+    $searchBox.Text = 'menu_start'
+    Update-EditorFilter
+    if (-not $script:renderIssues.Count) { throw 'Filtering invalidated an inspection' }
+    Set-SettingsCollapsed $true
+    Show-DiagnosticTarget $issue
+    if ($editor.CurrentCell.RowIndex -ne 2 -or $editor.CurrentCell.ColumnIndex -ne 1 -or
+        -not $settingsTabs.Visible -or $settingsTabs.SelectedTab -ne $atlasTab) { throw 'Incorrect row or settings tab' }
+    $atlasWidth.SelectedItem = '1024'
+    if ($script:renderState -ne 'pending' -or $resultsList.Items.Count) { throw 'Stale rendering result' }
+    $colorBleed.Value = 7
+    Test-AtlasShortcut 'Control,Enter' 'render error'
+    $issue = $resultsList.Items[0].Tag
+    if ($issue.row -or $issue.field -ne 'color_bleed') { throw 'Incorrect settings error' }
+    Show-DiagnosticTarget $issue
+    if ($settingsTabs.SelectedTab -ne $qualityTab) { throw 'Wrong tab for color bleed' }
+    $colorBleed.Value = 2
+    Test-AtlasShortcut 'F5' 'preview'
+    $editor.Rows[2].Cells[1].Value = '환경 설정'
+    if ($script:renderState -ne 'pending') { throw 'Text edit did not invalidate inspection' }
     $outputBox.Text = Join-Path $testPath 'atlas.json'
     Test-AtlasShortcut 'Control,Enter' '작업 실패'
     Write-Output 'Preview, generation, validation and CLI failure checks passed.'

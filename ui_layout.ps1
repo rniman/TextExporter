@@ -61,25 +61,49 @@ $title.Height = 36
 $header.Controls.Add($title)
 $projectLabel = New-UiLabel '새 프로젝트' 170
 $projectLabel.Left = 238
-$projectLabel.Top = 3
+$projectLabel.Top = 7
+$projectLabel.Height = 24
 $projectLabel.AutoEllipsis = $true
 $projectLabel.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#52627B')
 $header.Controls.Add($projectLabel)
 $headerActions = New-Object System.Windows.Forms.FlowLayoutPanel
 $headerActions.Dock = 'Right'
-$headerActions.Width = 448
+$saveAsButton = New-Object System.Windows.Forms.Button
+$saveAsButton.Text = '다른 이름으로 저장'
+$saveProjectButton.Text = '저장'
+$loadProjectButton.Text = '열기'
+$originalControls += $saveAsButton
+$headerActions.Width = 474
 $headerActions.WrapContents = $false
-Add-UiControl $headerActions $settingsButton 98
-Add-UiControl $headerActions $loadProjectButton 112
-Add-UiControl $headerActions $saveProjectButton 112
-Add-UiControl $headerActions $helpButton 86
+Add-UiControl $headerActions $settingsButton 94
+Add-UiControl $headerActions $loadProjectButton 61
+Add-UiControl $headerActions $saveProjectButton 61
+Add-UiControl $headerActions $saveAsButton 128
+Add-UiControl $headerActions $helpButton 80
 $header.Controls.Add($headerActions)
+$header.Add_Resize({ $projectLabel.Width = [Math]::Max(60, $header.Width - $headerActions.Width - $projectLabel.Left - 8) })
 $root.Controls.Add($header, 0, 0)
 
+$settingsHost = New-Object Windows.Forms.Panel
+$settingsHost.Dock = 'Fill'
+$settingsHost.Margin = [Windows.Forms.Padding]::new(0, 6, 0, 12)
 $settingsTabs = New-Object System.Windows.Forms.TabControl
 $settingsTabs.Dock = 'Fill'
-$settingsTabs.Margin = New-Object System.Windows.Forms.Padding(0, 6, 0, 12)
+$settingsHost.Controls.Add($settingsTabs)
 $settingsTabs.Padding = New-Object System.Drawing.Point(18, 7)
+$settingsTabs.Add_DrawItem({
+    param($sender,$e)
+    if ($e.Index -lt 0) { return }
+    $selected = $sender.SelectedIndex -eq $e.Index
+    $bg = if ($selected) { $palette.Panel } else { $palette.Bar }
+    $fg = if ($selected) { $palette.Accent } else { $palette.Text }
+    $brush = [Drawing.SolidBrush]::new($bg)
+    try {
+        $e.Graphics.FillRectangle($brush, $e.Bounds)
+        [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $sender.TabPages[$e.Index].Text, $sender.Font,
+            $e.Bounds, $fg, [Windows.Forms.TextFormatFlags]'HorizontalCenter,VerticalCenter')
+    } finally { $brush.Dispose() }
+})
 function New-SettingsTab([string]$title) {
     $page = New-Object System.Windows.Forms.TabPage
     $page.Text = $title
@@ -139,12 +163,42 @@ Add-UiControl $row $individual 220
 Add-UiControl $row $generateMipmaps 220
 $row = New-UiRow $qualityTab
 $row.Controls.Add((New-UiLabel '알파 방식은 엔진의 블렌드 설정과 일치시켜 주세요. 품질 배율을 높이면 출력 해상도가 커집니다.' 850))
-$root.Controls.Add($settingsTabs, 0, 1)
+$root.Controls.Add($settingsHost, 0, 1)
+
+$workspaceBar = New-Object Windows.Forms.FlowLayoutPanel
+$workspaceBar.Size = [Drawing.Size]::new(445, 32)
+$workspaceBar.WrapContents = $false
+$settingsHost.Controls.Add($workspaceBar)
+$workspaceBar.BringToFront()
+$settingsHost.Add_Resize({ $workspaceBar.Left = $settingsHost.ClientSize.Width - $workspaceBar.Width })
+$workspaceBar.Left = $settingsHost.ClientSize.Width - $workspaceBar.Width
+$presetBox = New-Object Windows.Forms.ComboBox
+$presetBox.DropDownStyle = 'DropDownList'
+$presetBox.AccessibleName = '설정 프리셋'
+$presetBox.DropDownWidth = 260
+$presetBox.Width = 136
+$presetBox.Margin = [Windows.Forms.Padding]::new(0,4,6,0)
+$workspaceBar.Controls.Add($presetBox)
+function New-WorkspaceButton([string]$caption, [int]$width, [string]$hint) {
+    $button = New-Object Windows.Forms.Button
+    $button.Text = $caption
+    $button.Size = [Drawing.Size]::new($width, 30)
+    $button.Margin = [Windows.Forms.Padding]::new(0,0,6,0)
+    $button.Cursor = 'Hand'
+    $button.FlatStyle = 'Flat'
+    $toolTip.SetToolTip($button, $hint)
+    $workspaceBar.Controls.Add($button)
+    return $button
+}
+$applyPreset = New-WorkspaceButton '적용' 48 '선택한 프리셋의 글꼴, 배치, 렌더링 옵션을 적용합니다.'
+$savePreset = New-WorkspaceButton '프리셋 저장' 90 '문장과 출력 폴더를 제외한 설정을 저장합니다.'
+$deletePreset = New-WorkspaceButton '삭제' 48 '선택한 개인 프리셋을 삭제합니다.'
+$themeButton = New-WorkspaceButton '다크 모드' 92 '화면 테마를 바꿉니다. 출력 색상에는 영향이 없습니다.'
 
 function Set-SettingsCollapsed([bool]$collapsed) {
     $root.SuspendLayout()
     try {
-        $settingsTabs.Visible = -not $collapsed
+        $settingsHost.Visible = -not $collapsed
         $root.RowStyles[1].Height = if ($collapsed) { 0 } else { $settingsHeight }
         $settingsButton.Text = if ($collapsed) { '설정 펼치기' } else { '설정 접기' }
     } finally {
@@ -162,7 +216,7 @@ $editActions = New-Object System.Windows.Forms.TableLayoutPanel
 $editActions.Dock = 'Top'
 $editActions.Height = 46
 $editActions.RowCount = 1
-$toolbarWidths = @(109, 88, 80, 70, 58, 62, 80, 96, 44, 0, 36, 58)
+$toolbarWidths = @(0, 99, 83, 83, 68, 60, 60, 81, 97, 102)
 $editActions.ColumnCount = $toolbarWidths.Count
 foreach ($width in $toolbarWidths) {
     $style = New-Object System.Windows.Forms.ColumnStyle
@@ -182,7 +236,7 @@ $errorCountLabel.BackColor = [Drawing.Color]::White
 $errorCountLabel.TextAlign = 'MiddleCenter'
 $errorCountLabel.Height = 32
 $errorCountLabel.AccessibleName = '오류만 보기'
-$toolTip.SetToolTip($errorCountLabel, '오류가 있는 행만 보려면 클릭하세요. 다시 누르면 전체 행이 표시됩니다.')
+$toolTip.SetToolTip($errorCountLabel, '입력 또는 렌더링 오류가 있는 행만 봅니다. 다시 누르면 필터가 해제됩니다.')
 function New-EditorButton([string]$text, [string]$hint) {
     $button = New-Object System.Windows.Forms.Button
     $button.Text = $text
@@ -194,18 +248,55 @@ $undoButton.Enabled = $false
 $duplicateButton = New-EditorButton '복제' '선택한 행을 새 ID로 복제합니다 (Ctrl+D).'
 $clearSearchButton = New-EditorButton '×' '검색어와 오류 필터를 모두 지웁니다 (Esc).'
 $clearSearchButton.AccessibleName = '검색과 필터 지우기'
-$originalControls += @($undoButton, $duplicateButton, $clearSearchButton)
+$redoButton = New-EditorButton '다시 실행' '취소한 문장 편집을 다시 실행합니다 (Ctrl+Y).'
+$redoButton.Enabled = $false
+$searchToggle = New-EditorButton '검색  Ctrl+F' '검색창을 펼치거나 닫습니다.'
+$previousButton = New-EditorButton '이전' '이전 검색 결과로 이동합니다 (Shift+Enter).'
+$resetFilterButton = New-EditorButton '필터 초기화' '전체 문장을 다시 표시합니다.'
+$originalControls += @($undoButton, $redoButton, $duplicateButton, $clearSearchButton, $previousButton, $searchToggle, $resetFilterButton)
 $deleteRowButton.Text = '삭제'
 $searchButton.Text = '다음'
-$searchLabel = New-UiLabel '검색' 44
-$searchLabel.TextAlign = 'MiddleRight'
-foreach ($control in @($editorTitle, $errorCountLabel, $undoButton, $addRowButton, $duplicateButton, $deleteRowButton,
-                        $loadButton, $exportButton, $searchLabel, $searchBox, $clearSearchButton, $searchButton)) {
+foreach ($control in @($editorTitle, $errorCountLabel, $undoButton, $redoButton, $addRowButton, $duplicateButton, $deleteRowButton,
+                        $loadButton, $exportButton, $searchToggle)) {
     $control.Anchor = 'Left,Right'
     $control.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
     $editActions.Controls.Add($control)
 }
-$searchButton.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6)
+$searchToggle.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6)
+$searchRow = New-Object Windows.Forms.TableLayoutPanel
+$searchRow.Dock = 'Top'
+$searchRow.Height = 40
+$searchRow.Visible = $false
+$searchRow.RowCount = 1
+$searchRow.ColumnCount = 6
+foreach ($width in @(100, 0, 42, 172, 66, 58)) {
+    if ($width) { [void]$searchRow.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Absolute', $width)) }
+    else { [void]$searchRow.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', 100)) }
+}
+$searchLabel = New-UiLabel 'ID 또는 문장'
+$matchLabel = New-UiLabel ''
+$matchLabel.TextAlign = 'MiddleCenter'
+foreach ($control in @($searchLabel, $searchBox, $clearSearchButton, $matchLabel, $previousButton, $searchButton)) {
+    $control.Anchor = 'Left,Right'
+    $control.Margin = [Windows.Forms.Padding]::new(0, 0, 8, 6)
+    $searchRow.Controls.Add($control)
+}
+$searchButton.Margin = [Windows.Forms.Padding]::new(0, 0, 0, 6)
+$editorPanel.Controls.Add($searchRow)
+$searchRow.BringToFront()
+$emptyFilter = New-Object Windows.Forms.FlowLayoutPanel
+$emptyFilter.Size = [Drawing.Size]::new(320, 36)
+$emptyFilter.BackColor = [Drawing.Color]::White
+$emptyFilter.Visible = $false
+$emptyMessage = New-UiLabel '검색 결과가 없습니다.' 194
+$emptyMessage.TextAlign = 'MiddleCenter'
+$resetFilterButton.Width = 108
+$emptyFilter.Controls.AddRange(@($emptyMessage, $resetFilterButton))
+$editor.Controls.Add($emptyFilter)
+$editor.Add_Resize({
+    $emptyFilter.Left = [Math]::Max(0, ($editor.Width - $emptyFilter.Width) / 2)
+    $emptyFilter.Top = [Math]::Max($editor.ColumnHeadersHeight, ($editor.Height + $editor.ColumnHeadersHeight - $emptyFilter.Height) / 2)
+})
 $searchBox.AccessibleName = 'ID 또는 문장 검색'
 $toolTip.SetToolTip($searchBox, 'ID 또는 문장으로 목록을 좁힙니다 (Ctrl+F). Enter는 다음, Shift+Enter는 이전 결과입니다.')
 $toolTip.SetToolTip($searchButton, '다음 검색 결과로 이동합니다 (Enter).')
