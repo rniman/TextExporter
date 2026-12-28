@@ -66,19 +66,23 @@ Keep `menu_start` unchanged when editing or translating its text. IDs may contai
 
 The table supports adding rows, deleting multiple selected rows, and searching IDs or text. Duplicate IDs are highlighted in orange; empty or invalid values are highlighted in light red.
 
-### Search and undo
+### Search and edit history
 
-Type part of an ID or entry to filter the table. Click **오류 N행** to show rows with input or rendering errors. Both filters can be used together. Click **×** to clear them. **Saving, exporting, previewing and generating include hidden rows.**
+Click **검색** or press Ctrl+F to filter by ID or text. Combine this with **오류 N행** to show matching error rows. The search bar shows the visible and total row counts. Click **×** or **필터 초기화** to clear filters. **Saving, exporting, previewing and generating include hidden rows.**
 
-**Duplicate (복제)** adds copies below the selection with unique IDs ending in `_copy` or a numbered variation. **Undo (실행 취소)** keeps up to 30 cell edits, additions, duplications, deletions and imports. Opening a project or exiting the app clears the history.
+**Duplicate (복제)** creates copies with unique IDs ending in `_copy` or a numbered variation. Undo and redo cover the latest 30 cell edits, additions, duplications, deletions, pastes and imports. A new edit clears redo history. Opening another project or exiting clears both histories.
+
+To paste from Excel, clear filters, click a starting cell once and press Ctrl+V. A single column fills the selected column. For two columns, start in ID and paste IDs and text together. Pasting overwrites existing cells and appends rows as needed. Line breaks inside cells are preserved and the entire paste is one undo step. While typing inside a cell, Ctrl+V uses normal text paste.
 
 | Shortcut | Action |
 | --- | --- |
 | Ctrl+S / Ctrl+O | Save / open project |
-| Ctrl+F | Focus search |
+| Ctrl+Shift+S | Save As |
+| Ctrl+F | Open search |
 | Enter / Shift+Enter / Esc in search | Next match / previous match / clear filters |
 | Ctrl+D | Duplicate selected rows |
-| Ctrl+Z | Undo an editor action, or undo typing in the active field |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+V | Paste an Excel range starting at the selected cell |
 | F5 | Preview and validate |
 | Ctrl+Enter | Generate PNG and JSON |
 
@@ -230,7 +234,9 @@ When the window closes normally, options, text entries, the output path, window 
 
 The repository does not include personal settings. A fresh checkout starts with defaults defined in the code: Noto Sans KR, font size 36, atlas width 1024, padding 6, render scale 1×, Straight Alpha, and three sample entries. The default output directory is `output` inside the application folder; no personal absolute path is included in the distributed settings.
 
-Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. The app asks before replacing the current entries and settings. Personal project files are also ignored by Git.
+**Open (열기)** asks before replacing the current entries and settings. **Save (저장)** writes to the active project file. New and automatically restored sessions ask for a destination on first save. **Save As (다른 이름으로 저장)** switches to the new file. Git ignores personal `*.textatlas.json` files.
+
+A `*` before the project name indicates unsaved edits to entries or output options. Saving local settings leaves the project file unchanged. Closing a modified project with an associated file prompts you to save it.
 
 Version 3 projects and local settings store IDs and text separately in an `entries` array, preserving blank rows, invalid IDs, whitespace and line breaks. Older `source` files open normally and are upgraded on save. Keep a copy of the original if you also use older app versions, which cannot read version 3 entries.
 
@@ -241,7 +247,11 @@ Version 3 projects and local settings store IDs and text separately in an `entri
 ```text
 TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
-editor_actions.ps1    Undo, duplication, filters and shortcuts
+editor_actions.ps1    History, duplication, filters, paste and shortcuts
+project_actions.ps1   Project saving and change tracking
+EditorGrid.cs         Row validation, duplicate ID tracking and filters
+Spreadsheet.cs        Excel clipboard parsing
+test_productivity.ps1 Project, history, paste and large-table checks
 editor_diagnostics.ps1  Validation results and navigation
 atlas_tasks.ps1       Asynchronous validation, preview and generation
 atlas_preview.ps1     Preview window and sprite details

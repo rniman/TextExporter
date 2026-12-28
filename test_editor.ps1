@@ -33,7 +33,9 @@ try {
     Load-UserSettings
     Assert-EditorTest (-not $settingsTabs.Visible) 'Collapse preference lost'
     Assert-EditorTest ($actionRow.Bottom -le $footer.Height -and $generateButton.Bottom -le $actionRow.Height) 'Clipped footer'
-    Assert-EditorTest ($searchBox.Width -ge 90 -and $searchButton.Right -le $editActions.Width) 'Clipped toolbar'
+    Invoke-EditorShortcut ([Windows.Forms.KeyEventArgs]::new([Windows.Forms.Keys]'Control,F'))
+    Assert-EditorTest ($searchRow.Visible -and $searchBox.Width -ge 400 -and $searchButton.Right -le $editorPanel.Width) 'Clipped search'
+    $searchToggle.PerformClick()
     $colorBox.Text = '#1459FE80'
     Assert-EditorTest ($colorButton.Tag.A -eq 128 -and $opacity.Value -eq 128) 'RGBA sample failed'
     $opacity.Value = 0
@@ -123,7 +125,7 @@ try {
     1..200 | ForEach-Object { "menu_$_=테스트 문장 $_" } | Set-Content -LiteralPath $txtPath -Encoding UTF8
     $duration = Measure-Command { Import-TextEntries $txtPath }
     Assert-EditorTest ($editorTitle.Text -eq '문장 200개' -and $editor.Rows[199].HeaderCell.Value -eq '200') 'Bulk import failed'
-    Assert-EditorTest ($editor.AutoSizeRowsMode -eq 'AllCells' -and -not $script:updatingRows) 'Batch left editor suspended'
+    Assert-EditorTest ($editor.AutoSizeRowsMode -eq 'DisplayedCells' -and -not $script:updatingRows) 'Batch left editor suspended'
     $savedSource = Get-EditorSource
     Write-StateFile $jsonPath
     $project = Read-StateFile $jsonPath

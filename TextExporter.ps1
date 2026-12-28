@@ -357,7 +357,7 @@ $editor.Size = New-Object System.Drawing.Size(795, 308)
 $editor.AllowUserToAddRows = $true
 $editor.AllowUserToDeleteRows = $false
 $editor.AllowUserToResizeRows = $false
-$editor.AutoSizeRowsMode = "AllCells"
+$editor.AutoSizeRowsMode = "DisplayedCells"
 $editor.RowHeadersWidth = 68
 $editor.RowHeadersWidthSizeMode = "DisableResizing"
 $editor.MultiSelect = $true
@@ -637,88 +637,34 @@ function Import-TextEntries([string]$path) {
     $status.Text = if ($append) { "문장 $($entries.Count)개를 추가했습니다." } else { "문장 $($entries.Count)개를 불러왔습니다." }
 }
 
-function Update-RowValidation {
+if (-not ('EditorGrid' -as [type])) {
+    $editorSources = @((Join-Path $scriptDir 'EditorGrid.cs'), (Join-Path $scriptDir 'Spreadsheet.cs'))
+    Add-Type -Path $editorSources -ReferencedAssemblies System.Drawing,System.Windows.Forms,System.Core -ErrorAction Stop
+}
+$gridIndex = [EditorGrid]::new($editor)
+
+function Update-RowValidation([int]$index = -1) {
     if ($script:updatingRows -or $script:changingFilter) { return }
-    $idRows = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[System.Int32]]' ([System.StringComparer]::OrdinalIgnoreCase)
-    $reservedIds = @("CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9")
-    $entryCount = 0
-    $errorRows = New-Object 'System.Collections.Generic.HashSet[int]'
-    $issues = New-Object 'System.Collections.Generic.List[object]'
-    foreach ($row in $editor.Rows) {
-        if ($row.IsNewRow) { continue }
-        $number = [string]($row.Index + 1)
-        if ($row.HeaderCell.Value -ne $number) { $row.HeaderCell.Value = $number }
-        $row.DefaultCellStyle.BackColor = [System.Drawing.Color]::White
-        foreach ($cell in $row.Cells) {
-            $cell.Style.BackColor = [System.Drawing.Color]::White
-            $cell.ToolTipText = ""
-        }
-        $id = [string]$row.Cells["Id"].Value
-        if ([string]::IsNullOrWhiteSpace($id)) { $id = "" }
-        $text = (Expand-TextLineBreaks ([string]$row.Cells["Text"].Value)).Trim()
-        if (-not $id -and -not $text) { continue }
-        $entryCount++
-        if (-not $id) {
-            $row.Cells["Id"].Style.BackColor = [System.Drawing.Color]::MistyRose
-            $row.Cells["Id"].ToolTipText = "ID가 비어 있습니다."
-        } elseif ($id -cnotmatch '\A[A-Za-z0-9_-]+\z') {
-            $row.Cells["Id"].Style.BackColor = [System.Drawing.Color]::MistyRose
-            $row.Cells["Id"].ToolTipText = "영문, 숫자, 밑줄(_), 하이픈(-)만 사용할 수 있습니다."
-        } elseif ($reservedIds -contains $id.ToUpperInvariant()) {
-            $row.Cells["Id"].Style.BackColor = [System.Drawing.Color]::MistyRose
-            $row.Cells["Id"].ToolTipText = "Windows에서 파일명으로 사용할 수 없는 예약어입니다."
-        } else {
-            if (-not $idRows.ContainsKey($id)) {
-                $idRows.Add($id, (New-Object 'System.Collections.Generic.List[System.Int32]'))
-            }
-            $idRows[$id].Add($row.Index)
-        }
-        if (-not $text) {
-            $row.Cells["Text"].Style.BackColor = [System.Drawing.Color]::MistyRose
-            $row.Cells["Text"].ToolTipText = "문장이 비어 있습니다."
-        }
-        if ($row.Cells["Id"].ToolTipText -or -not $text) { [void]$errorRows.Add($row.Index) }
+    $gridIndex.Validate($index)
+    $script:inputErrorRows = $gridIndex.ErrorRows
+    $editorTitle.Text = "문장 $($gridIndex.Count)개"
+    if (-not $script:filterActive) {
+        $total = $editor.Rows.Count - [int]($editor.NewRowIndex -ge 0)
+        $matchLabel.Text = "표시 $total / 전체 $total 행"
     }
-    foreach ($pair in $idRows.GetEnumerator()) {
-        if ($pair.Value.Count -lt 2) { continue }
-        foreach ($rowIndex in $pair.Value) {
-            [void]$errorRows.Add($rowIndex)
-            $editor.Rows[$rowIndex].Cells["Id"].Style.BackColor = [System.Drawing.Color]::LightSalmon
-            $other = if ($pair.Value[0] -eq $rowIndex) { $pair.Value[1] } else { $pair.Value[0] }
-            $editor.Rows[$rowIndex].Cells["Id"].ToolTipText = "$($other + 1)행과 ID가 중복됩니다. 대소문자를 구분하지 않습니다."
-        }
-    }
-    foreach ($index in ($errorRows | Sort-Object)) {
-        foreach ($cell in $editor.Rows[$index].Cells) {
-            if ($cell.ToolTipText) {
-                $issues.Add([PSCustomObject]@{
-                    row = $index + 1; field = $cell.OwningColumn.Name
-                    severity = 'error'; message = $cell.ToolTipText
-                })
-            }
-        }
-    }
-    $script:inputErrorRows = $errorRows
-    $editorTitle.Text = "문장 $($entryCount)개"
-    if (-not $entryCount) {
-        $issues.Add([PSCustomObject]@{ row = $null; field = 'id'; severity = 'error'; message = 'ID와 문장을 한 행 이상 입력하세요.' })
-    }
+    $issues = $gridIndex.Issues
     if ($script:inputIssues.Count -and -not $issues.Count) {
         $status.Text = '입력 오류를 모두 수정했습니다. 미리보기 또는 생성으로 렌더링을 검사하세요.'
     }
-    $script:inputIssues = $issues.ToArray()
+    $script:inputIssues = $issues
     Reset-RenderCheck
-    return $entryCount
+    return $gridIndex.Count
 }
-
 . (Join-Path $scriptDir "editor_actions.ps1")
 . (Join-Path $scriptDir "editor_diagnostics.ps1")
 
-function Get-CurrentState {
-    if (-not $editor.EndEdit()) { throw "현재 셀의 입력을 확정할 수 없습니다." }
+function Get-ProjectOptions {
     return [ordered]@{
-        format = "DX12TextAtlasProject"
-        version = 3
         selected_font = Get-SelectedFontName
         output_dir = $outputBox.Text
         font_size = [int]$fontSize.Value
@@ -740,14 +686,22 @@ function Get-CurrentState {
         sprite_width = [int]$spriteWidth.Value
         sprite_height = [int]$spriteHeight.Value
         vertical_alignment = switch ($verticalAlignment.SelectedIndex) { 0 { "top" } 2 { "bottom" } default { "center" } }
-        preview_background = $script:previewBackground
-        help_topic = $script:helpTopic
-        help_window_width = $script:helpWindowWidth
-        help_window_height = $script:helpWindowHeight
-        entries = @(Get-EditorRowsSnapshot)
-        window_width = $form.Width
-        window_height = $form.Height
     }
+}
+
+function Get-CurrentState {
+    if (-not $editor.EndEdit()) { throw "현재 셀의 입력을 확정할 수 없습니다." }
+    $state = Get-ProjectOptions
+    $state.format = "DX12TextAtlasProject"
+    $state.version = 3
+    $state.entries = @(Get-EditorRowsSnapshot)
+    $state.preview_background = $script:previewBackground
+    $state.help_topic = $script:helpTopic
+    $state.help_window_width = $script:helpWindowWidth
+    $state.help_window_height = $script:helpWindowHeight
+    $state.window_width = $form.Width
+    $state.window_height = $form.Height
+    return $state
 }
 
 function Set-NumericValue($control, $value) {
@@ -880,7 +834,8 @@ function Load-UserSettings {
         $state = Read-StateFile $settingsPath
         $missingFont = Apply-State $state
         Set-SettingsCollapsed ([bool]$state.settings_collapsed)
-        $projectLabel.Text = "이전 작업"
+        Clear-EditorHistory
+        Set-ProjectBaseline '' '이전 작업'
         if ($missingFont) {
             $status.Text = "이전 폰트 '$missingFont'가 없어 기본 폰트를 선택했습니다."
         } else {
@@ -1231,7 +1186,7 @@ $helpButton.Add_Click({
 
 $editor.Add_CellValueChanged({
     param($sender, $eventArgs)
-    if ($eventArgs.ColumnIndex -ge 0) { [void](Update-RowValidation) }
+    if ($eventArgs.ColumnIndex -ge 0) { [void](Update-RowValidation $eventArgs.RowIndex) }
 })
 $editor.Add_RowsAdded({ [void](Update-RowValidation) })
 $editor.Add_RowsRemoved({ [void](Update-RowValidation) })
@@ -1335,24 +1290,7 @@ $exportJsonButton.Add_Click({
     }
 })
 
-$saveProjectButton.Add_Click({
-    $dialog = New-Object System.Windows.Forms.SaveFileDialog
-    $dialog.Title = "텍스트 아틀라스 프로젝트 저장"
-    $dialog.Filter = "Text Atlas 프로젝트 (*.textatlas.json)|*.textatlas.json"
-    $dialog.DefaultExt = "textatlas.json"
-    $dialog.AddExtension = $true
-    $dialog.InitialDirectory = $scriptDir
-    $dialog.FileName = "project.textatlas.json"
-    if ($dialog.ShowDialog() -ne "OK") { return }
-    try {
-        Write-StateFile $dialog.FileName
-        $projectLabel.Text = [IO.Path]::GetFileName($dialog.FileName)
-        $status.Text = "프로젝트 저장됨: " + [IO.Path]::GetFileName($dialog.FileName)
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "프로젝트 저장 실패", "OK", "Error") | Out-Null
-    }
-})
-
+. (Join-Path $scriptDir "project_actions.ps1")
 function Confirm-ProjectReplacement {
     $choice = [System.Windows.Forms.MessageBox]::Show(
         $form, "현재 문장과 설정을 선택한 프로젝트로 교체할까요?`r`n저장하지 않은 변경 사항은 사라집니다.",
@@ -1372,9 +1310,8 @@ function Open-EditorProject([string]$path) {
         [void](Apply-State $previousState)
         throw
     }
-    $script:undoHistory.Clear()
-    $undoButton.Enabled = $false
-    $projectLabel.Text = [IO.Path]::GetFileName($path)
+    Clear-EditorHistory
+    Set-ProjectBaseline ([IO.Path]::GetFullPath($path))
     $status.Text = "프로젝트를 불러왔습니다: " + $projectLabel.Text
     if ($missingFont) {
         [System.Windows.Forms.MessageBox]::Show(
@@ -1415,8 +1352,14 @@ $spriteSizeMode.Add_SelectedIndexChanged({ Update-SpriteSizeControls })
 Update-SpriteSizeControls
 Refresh-Fonts
 [void](Update-RowValidation)
+Set-ProjectBaseline ''
 if ($MyInvocation.InvocationName -ne '.') {
-    $form.Add_FormClosing({ param($sender, $e) if (-not $e.Cancel) { Save-UserSettings } })
+    $form.Add_FormClosing({
+        param($sender, $e)
+        if ($e.Cancel) { return }
+        if (-not (Confirm-ProjectClose)) { $e.Cancel = $true; return }
+        Save-UserSettings
+    })
     Load-UserSettings
     [void]$form.ShowDialog()
 }

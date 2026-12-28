@@ -56,9 +56,10 @@ $resultsList.BringToFront()
 function Resize-ResultsPanel {
     # Leave at least three single-line rows visible even at the minimum window size.
     $available = $editorPanel.Height - $editActions.Height - 140
-    $capacity = [Math]::Max(1, [Math]::Min(5, [Math]::Floor(($available - 40) / 22)))
+    if ($searchRow.Visible) { $available -= $searchRow.Height }
+    $capacity = [Math]::Max(1, [Math]::Min(5, [Math]::Floor(($available - 35) / 22)))
     $resultsPanel.Height = if ($script:resultsExpanded) {
-        40 + 22 * [Math]::Min([int]$capacity, $resultsList.Items.Count)
+        35 + 22 * [Math]::Min([int]$capacity, $resultsList.Items.Count)
     } else { 34 }
     if ($script:resultsExpanded) { $resultsList.Columns[3].Width = -2 }
 }
@@ -140,6 +141,7 @@ function Update-CheckSummary {
 }
 
 function Reset-RenderCheck {
+    Update-ProjectIndicator
     if ($script:renderState -in @('checked','passed','failed')) {
         $status.Text = '문장이나 설정이 바뀌었습니다. 미리보기 또는 생성으로 다시 검사하세요.'
     }

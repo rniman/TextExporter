@@ -61,19 +61,27 @@ $title.Height = 36
 $header.Controls.Add($title)
 $projectLabel = New-UiLabel '새 프로젝트' 170
 $projectLabel.Left = 238
-$projectLabel.Top = 3
+$projectLabel.Top = 7
+$projectLabel.Height = 24
 $projectLabel.AutoEllipsis = $true
 $projectLabel.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#52627B')
 $header.Controls.Add($projectLabel)
 $headerActions = New-Object System.Windows.Forms.FlowLayoutPanel
 $headerActions.Dock = 'Right'
-$headerActions.Width = 448
+$saveAsButton = New-Object System.Windows.Forms.Button
+$saveAsButton.Text = '다른 이름으로 저장'
+$saveProjectButton.Text = '저장'
+$loadProjectButton.Text = '열기'
+$originalControls += $saveAsButton
+$headerActions.Width = 474
 $headerActions.WrapContents = $false
-Add-UiControl $headerActions $settingsButton 98
-Add-UiControl $headerActions $loadProjectButton 112
-Add-UiControl $headerActions $saveProjectButton 112
-Add-UiControl $headerActions $helpButton 86
+Add-UiControl $headerActions $settingsButton 94
+Add-UiControl $headerActions $loadProjectButton 61
+Add-UiControl $headerActions $saveProjectButton 61
+Add-UiControl $headerActions $saveAsButton 128
+Add-UiControl $headerActions $helpButton 80
 $header.Controls.Add($headerActions)
+$header.Add_Resize({ $projectLabel.Width = [Math]::Max(60, $header.Width - $headerActions.Width - $projectLabel.Left - 8) })
 $root.Controls.Add($header, 0, 0)
 
 $settingsTabs = New-Object System.Windows.Forms.TabControl
@@ -162,7 +170,7 @@ $editActions = New-Object System.Windows.Forms.TableLayoutPanel
 $editActions.Dock = 'Top'
 $editActions.Height = 46
 $editActions.RowCount = 1
-$toolbarWidths = @(109, 88, 80, 70, 58, 62, 80, 96, 44, 0, 36, 58)
+$toolbarWidths = @(0, 99, 83, 83, 68, 60, 60, 81, 97, 102)
 $editActions.ColumnCount = $toolbarWidths.Count
 foreach ($width in $toolbarWidths) {
     $style = New-Object System.Windows.Forms.ColumnStyle
@@ -194,18 +202,55 @@ $undoButton.Enabled = $false
 $duplicateButton = New-EditorButton '복제' '선택한 행을 새 ID로 복제합니다 (Ctrl+D).'
 $clearSearchButton = New-EditorButton '×' '검색어와 오류 필터를 모두 지웁니다 (Esc).'
 $clearSearchButton.AccessibleName = '검색과 필터 지우기'
-$originalControls += @($undoButton, $duplicateButton, $clearSearchButton)
+$redoButton = New-EditorButton '다시 실행' '취소한 문장 편집을 다시 실행합니다 (Ctrl+Y).'
+$redoButton.Enabled = $false
+$searchToggle = New-EditorButton '검색  Ctrl+F' '검색창을 펼치거나 닫습니다.'
+$previousButton = New-EditorButton '이전' '이전 검색 결과로 이동합니다 (Shift+Enter).'
+$resetFilterButton = New-EditorButton '필터 초기화' '전체 문장을 다시 표시합니다.'
+$originalControls += @($undoButton, $redoButton, $duplicateButton, $clearSearchButton, $previousButton, $searchToggle, $resetFilterButton)
 $deleteRowButton.Text = '삭제'
 $searchButton.Text = '다음'
-$searchLabel = New-UiLabel '검색' 44
-$searchLabel.TextAlign = 'MiddleRight'
-foreach ($control in @($editorTitle, $errorCountLabel, $undoButton, $addRowButton, $duplicateButton, $deleteRowButton,
-                        $loadButton, $exportButton, $searchLabel, $searchBox, $clearSearchButton, $searchButton)) {
+foreach ($control in @($editorTitle, $errorCountLabel, $undoButton, $redoButton, $addRowButton, $duplicateButton, $deleteRowButton,
+                        $loadButton, $exportButton, $searchToggle)) {
     $control.Anchor = 'Left,Right'
     $control.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
     $editActions.Controls.Add($control)
 }
-$searchButton.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6)
+$searchToggle.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6)
+$searchRow = New-Object Windows.Forms.TableLayoutPanel
+$searchRow.Dock = 'Top'
+$searchRow.Height = 40
+$searchRow.Visible = $false
+$searchRow.RowCount = 1
+$searchRow.ColumnCount = 6
+foreach ($width in @(100, 0, 42, 172, 66, 58)) {
+    if ($width) { [void]$searchRow.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Absolute', $width)) }
+    else { [void]$searchRow.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new('Percent', 100)) }
+}
+$searchLabel = New-UiLabel 'ID 또는 문장'
+$matchLabel = New-UiLabel ''
+$matchLabel.TextAlign = 'MiddleCenter'
+foreach ($control in @($searchLabel, $searchBox, $clearSearchButton, $matchLabel, $previousButton, $searchButton)) {
+    $control.Anchor = 'Left,Right'
+    $control.Margin = [Windows.Forms.Padding]::new(0, 0, 8, 6)
+    $searchRow.Controls.Add($control)
+}
+$searchButton.Margin = [Windows.Forms.Padding]::new(0, 0, 0, 6)
+$editorPanel.Controls.Add($searchRow)
+$searchRow.BringToFront()
+$emptyFilter = New-Object Windows.Forms.FlowLayoutPanel
+$emptyFilter.Size = [Drawing.Size]::new(320, 36)
+$emptyFilter.BackColor = [Drawing.Color]::White
+$emptyFilter.Visible = $false
+$emptyMessage = New-UiLabel '검색 결과가 없습니다.' 194
+$emptyMessage.TextAlign = 'MiddleCenter'
+$resetFilterButton.Width = 108
+$emptyFilter.Controls.AddRange(@($emptyMessage, $resetFilterButton))
+$editor.Controls.Add($emptyFilter)
+$editor.Add_Resize({
+    $emptyFilter.Left = [Math]::Max(0, ($editor.Width - $emptyFilter.Width) / 2)
+    $emptyFilter.Top = [Math]::Max($editor.ColumnHeadersHeight, ($editor.Height + $editor.ColumnHeadersHeight - $emptyFilter.Height) / 2)
+})
 $searchBox.AccessibleName = 'ID 또는 문장 검색'
 $toolTip.SetToolTip($searchBox, 'ID 또는 문장으로 목록을 좁힙니다 (Ctrl+F). Enter는 다음, Shift+Enter는 이전 결과입니다.')
 $toolTip.SetToolTip($searchButton, '다음 검색 결과로 이동합니다 (Enter).')
