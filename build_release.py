@@ -28,6 +28,7 @@ FILES = (
     "PreviewCanvas.cs", "atlas_cli.py", "atlas_generator.py", "help_topics.json",
     "sample_texts.json", "output/example/atlas.json", "output/example/atlas_0.png",
     "README.md", "README.en.md", "CHANGELOG.md", "LICENSE",
+    "docs/user-guide.md", "docs/user-guide.en.md",
     "docs/screenshots/editor.png", "docs/screenshots/preview.png",
     "fonts/NotoSansKR-Variable.ttf", "fonts/NotoSansKR-OFL.txt",
     "fonts/GowunBatang-Regular.ttf", "fonts/GowunBatang-OFL.txt",
@@ -73,7 +74,7 @@ Git commit {commit}
    Pillow 10 또는 11이 필요합니다. 미설치 시 처음 실행할 때 인터넷으로 설치합니다.
 3. F5로 예제를 확인하고 Ctrl+Enter로 output 폴더에 PNG와 JSON을 생성하세요.
 4. 업데이트 전에는 기존 폴더를 보존하고 작업을 별도 프로젝트로 저장하세요.
-자세한 사용법은 README.md와 CHANGELOG.md를 참고하세요.
+빠른 시작은 README.md, 상세 사용법은 docs/user-guide.md, 변경 이력은 CHANGELOG.md를 참고하세요.
 
 Quick start
 1. Extract the entire ZIP into a new writable folder and open run.bat.
@@ -81,7 +82,7 @@ Quick start
    Pillow 10 or 11 is required. First launch downloads it if missing.
 3. Press F5 to preview and Ctrl+Enter to generate PNG and JSON files in output.
 4. Before upgrading, keep your old folder and save your work as a separate project.
-See README.en.md and CHANGELOG.md for details.
+See README.en.md for a quick start, docs/user-guide.en.md for instructions and CHANGELOG.md for release notes.
 """
     files["START_HERE.txt"] = guide.replace("\n", "\r\n").encode("utf-8-sig")
     return folder, files

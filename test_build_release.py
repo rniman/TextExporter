@@ -32,6 +32,12 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(self.folder, "TextExporter-v1.0.0-rc.1")
         self.assertEqual(self.files["run.bat"], b"@echo off\r\n")
         self.assertIn(self.commit.encode(), self.files["START_HERE.txt"])
+        for suffix in (".md", ".en.md"):
+            guide = "docs/user-guide" + suffix
+            self.assertIn(guide, self.files)
+            self.assertIn(guide.encode(), self.files["START_HERE.txt"])
+            self.assertNotIn("docs/development" + suffix, self.files)
+        self.assertNotIn("RELEASING.md", self.files)
         self.assertNotIn(b"private", self.files.values())
         self.assertFalse(set(release.TESTS).intersection(self.files))
         self.assertIn("LICENSE", self.files)
