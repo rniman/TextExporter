@@ -177,7 +177,7 @@ $helpButton.Location = New-Object System.Drawing.Point(710, 128)
 $helpButton.Size = New-Object System.Drawing.Size(100, 28)
 $helpButton.Anchor = "Top,Right"
 $form.Controls.Add($helpButton)
-$toolTip.SetToolTip($helpButton, "항목별 도움말 창을 열고 전체 README를 확인합니다.")
+$toolTip.SetToolTip($helpButton, "항목별 도움말과 사용 설명서, 문제 해결 방법, 변경 이력을 확인합니다.")
 
 New-Label "알파 방식" 15 170 75 | Out-Null
 $alphaMode = New-Object System.Windows.Forms.ComboBox
@@ -1039,18 +1039,29 @@ function Show-HelpWindow {
     $content.ScrollBars = "Vertical"
     $helpForm.Controls.Add($content)
 
+    $guideButton = New-Object System.Windows.Forms.Button
+    $guideButton.Text = "사용 설명서"
+    $guideButton.SetBounds(12, 542, 120, 34)
+    $guideButton.Anchor = "Bottom,Left"
+    $helpForm.Controls.Add($guideButton)
+
     $readmeButton = New-Object System.Windows.Forms.Button
     $readmeButton.Text = "README 열기"
-    $readmeButton.Location = New-Object System.Drawing.Point(12, 542)
-    $readmeButton.Size = New-Object System.Drawing.Size(130, 34)
+    $readmeButton.SetBounds(140, 542, 130, 34)
     $readmeButton.Anchor = "Bottom,Left"
     $helpForm.Controls.Add($readmeButton)
 
     $changesButton = New-Object System.Windows.Forms.Button
     $changesButton.Text = "변경 이력"
-    $changesButton.SetBounds(150, 542, 110, 34)
+    $changesButton.SetBounds(278, 542, 110, 34)
     $changesButton.Anchor = "Bottom,Left"
     $helpForm.Controls.Add($changesButton)
+
+    $troubleshootingButton = New-Object System.Windows.Forms.Button
+    $troubleshootingButton.Text = "문제 해결"
+    $troubleshootingButton.SetBounds(396, 542, 110, 34)
+    $troubleshootingButton.Anchor = "Bottom,Left"
+    $helpForm.Controls.Add($troubleshootingButton)
 
     $closeHelpButton = New-Object System.Windows.Forms.Button
     $closeHelpButton.Text = "닫기"
@@ -1070,8 +1081,10 @@ function Show-HelpWindow {
         $content.SelectionStart = 0
         $content.ScrollToCaret()
     })
+    $guideButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "docs/user-guide.md") $false })
     $readmeButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "README.md") $false })
     $changesButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "CHANGELOG.md") $false })
+    $troubleshootingButton.Add_Click({ Open-ExternalPath (Join-Path $scriptDir "docs/troubleshooting.md") $false })
     $closeHelpButton.Add_Click({ $helpForm.Close() })
     $helpForm.Add_FormClosing({
         $script:helpWindowWidth = $helpForm.Width
