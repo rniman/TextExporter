@@ -185,6 +185,10 @@ class AtlasOptions:
     sprite_height: int = 128
     vertical_alignment: str = "center"
 
+    @property
+    def rendered_padding(self) -> int:
+        return round(self.padding * self.render_scale)
+
 
 def _decode_line_breaks(text: str) -> str:
     """Decode the one-line source format's literal `\n` marker."""
@@ -324,7 +328,7 @@ def inspect_atlas(source: str, options: AtlasOptions) -> dict:
         }
 
     measure = ImageDraw.Draw(Image.new("L", (1, 1)))
-    rendered_padding = round(options.padding * options.render_scale)
+    rendered_padding = options.rendered_padding
     rendered_line_spacing = max(0, round(options.line_spacing * options.render_scale))
     fixed_sprite_width = max(1, round(options.sprite_width * options.render_scale))
     fixed_sprite_height = max(1, round(options.sprite_height * options.render_scale))
@@ -617,7 +621,7 @@ def _generate_atlas_staged(
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path = output_dir / "atlas.json"
     rendered_font_size = max(1, round(options.font_size * options.render_scale))
-    rendered_padding = round(options.padding * options.render_scale)
+    rendered_padding = options.rendered_padding
     rendered_bleed = round(options.color_bleed * options.render_scale)
     rendered_line_spacing = round(options.line_spacing * options.render_scale)
     fixed_sprite_width = max(1, round(options.sprite_width * options.render_scale))

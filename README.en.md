@@ -146,7 +146,18 @@ Entries that exceed the **Maximum page height (페이지 최대 높이)** are sp
 - Dimensions exceeding the D3D12 maximum 2D texture size.
 - Unreadable fonts and invalid colors.
 
-After validation, the app opens a page-by-page preview at actual size. The current page number and `width × height` in pixels update when switching pages. Transparency can be viewed against a **black-and-white checkerboard** or a **green background**. Preview backgrounds are not included in exported PNGs. Generating PNG + JSON directly runs the same validation.
+The preview opens in **Fit to window (화면 맞춤)** mode. The header shows the filename, actual page dimensions, and page and total entry counts. Page 1 corresponds to `atlas_0.png` and JSON `texture_index` 0.
+
+| Control | Action |
+| --- | --- |
+| Mouse wheel, − / +, zoom list | Zoom from 5% to 800% in manual mode. |
+| 100% / 맞춤 | Switch between actual pixels and fit to window. |
+| Drag | Pan the image. |
+| UV 경계 / 패딩 | Show sprite bounds in cyan and scaled padding in orange. |
+| Hover / click | Inspect the ID, text, pixel position, dimensions and UV coordinates. Click to pin the details and click again to release. |
+| 배경 / 색 선택 | Check transparency against a gray or black-and-white checkerboard, black, white, green or a custom color. |
+
+Backgrounds and guides only appear in the preview. Click **PNG + JSON 생성** or press Ctrl+Enter to generate all pages. The preview closes and the app runs the same validation and warning checks as the main window before writing to the selected output folder. **Close (닫기)** or Esc returns without generating files.
 
 ## Rendering quality
 
@@ -222,8 +233,11 @@ TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
 editor_actions.ps1    Undo, duplication, filters and shortcuts
 atlas_tasks.ps1       Asynchronous validation, preview and generation
+atlas_preview.ps1     Preview window and sprite details
+PreviewCanvas.cs      Zoom, coordinates and overlays
 test_editor.ps1       Editor and import tests
 test_atlas_tasks.ps1  Python CLI integration tests
+test_preview.ps1      Preview rendering and interaction tests
 atlas_generator.py    Validation, packing, and image generation
 atlas_cli.py          CLI called by the GUI
 help_topics.json      GUI help topics

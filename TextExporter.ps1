@@ -12,7 +12,7 @@ $bundledFontNames = @(
 )
 $settingsPath = Join-Path $scriptDir "user_settings.json"
 $script:lastSettingsSaveError = $null
-$script:previewBackground = "checker"
+$script:previewBackground = "gray"
 $script:helpTopic = "빠른 시작"
 $script:helpWindowWidth = 900
 $script:helpWindowHeight = 620
@@ -787,7 +787,9 @@ function Apply-State($state) {
         default { $verticalAlignment.SelectedIndex = 1 }
     }
     Update-SpriteSizeControls
-    if ($state.preview_background -eq "green") { $script:previewBackground = "green" } else { $script:previewBackground = "checker" }
+    $script:previewBackground = if ($state.preview_background -match '^(gray|checker|green|black|white|#[0-9a-f]{6})$') {
+        [string]$state.preview_background
+    } else { 'gray' }
     if (-not [string]::IsNullOrWhiteSpace([string]$state.help_topic)) { $script:helpTopic = [string]$state.help_topic }
     if ($state.help_window_width) { $script:helpWindowWidth = [Math]::Max(700, [int]$state.help_window_width) }
     if ($state.help_window_height) { $script:helpWindowHeight = [Math]::Max(450, [int]$state.help_window_height) }
@@ -1059,139 +1061,7 @@ function Show-ExportResult($result, [string]$outputDirectory, [int]$pageCount) {
     $resultForm.Dispose()
 }
 
-function New-PreviewComposite([string]$imagePath, [string]$backgroundMode = "checker") {
-    $sourceImage = [System.Drawing.Image]::FromFile($imagePath)
-    $composite = New-Object System.Drawing.Bitmap($sourceImage.Width, $sourceImage.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $graphics = [System.Drawing.Graphics]::FromImage($composite)
-    $tile = $null
-    $tileGraphics = $null
-    $lightBrush = $null
-    $darkBrush = $null
-    $textureBrush = $null
-    if ($backgroundMode -eq "green") {
-        $graphics.Clear([System.Drawing.Color]::FromArgb(0, 177, 64))
-    } else {
-        $tile = New-Object System.Drawing.Bitmap(32, 32)
-        $tileGraphics = [System.Drawing.Graphics]::FromImage($tile)
-        $lightBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-        $darkBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Black)
-        $tileGraphics.FillRectangle($lightBrush, 0, 0, 32, 32)
-        $tileGraphics.FillRectangle($darkBrush, 0, 0, 16, 16)
-        $tileGraphics.FillRectangle($darkBrush, 16, 16, 16, 16)
-        $textureBrush = New-Object System.Drawing.TextureBrush($tile)
-        $graphics.FillRectangle($textureBrush, 0, 0, $composite.Width, $composite.Height)
-    }
-    $graphics.DrawImageUnscaled($sourceImage, 0, 0)
-    $sourceImage.Dispose()
-    $graphics.Dispose()
-    if ($textureBrush) { $textureBrush.Dispose() }
-    if ($tileGraphics) { $tileGraphics.Dispose() }
-    if ($lightBrush) { $lightBrush.Dispose() }
-    if ($darkBrush) { $darkBrush.Dispose() }
-    if ($tile) { $tile.Dispose() }
-    return $composite
-}
-
-function Show-AtlasPreview($result) {
-    $atlasPaths = @($result.atlases)
-    if ($atlasPaths.Count -eq 0) { $atlasPaths = @([string]$result.atlas) }
-
-    $previewForm = New-Object System.Windows.Forms.Form
-    $previewForm.Text = "아틀라스 미리보기"
-    $previewForm.StartPosition = "CenterParent"
-    $previewForm.Size = New-Object System.Drawing.Size(1000, 720)
-    $previewForm.MinimumSize = New-Object System.Drawing.Size(800, 480)
-    $previewForm.Font = New-Object System.Drawing.Font("Malgun Gothic", 9)
-
-    $summary = New-Object System.Windows.Forms.Label
-    $summary.Location = New-Object System.Drawing.Point(12, 10)
-    $summary.Size = New-Object System.Drawing.Size(440, 25)
-    $summary.Anchor = "Top,Left,Right"
-    $summary.Text = "문장 $($result.entry_count)개  |  아틀라스 $($result.page_count)페이지"
-    $previewForm.Controls.Add($summary)
-
-    $backgroundLabel = New-Object System.Windows.Forms.Label
-    $backgroundLabel.Text = "배경"
-    $backgroundLabel.Location = New-Object System.Drawing.Point(465, 9)
-    $backgroundLabel.Size = New-Object System.Drawing.Size(42, 25)
-    $backgroundLabel.TextAlign = "MiddleLeft"
-    $backgroundLabel.Anchor = "Top,Right"
-    $previewForm.Controls.Add($backgroundLabel)
-
-    $backgroundCombo = New-Object System.Windows.Forms.ComboBox
-    $backgroundCombo.Location = New-Object System.Drawing.Point(510, 8)
-    $backgroundCombo.Size = New-Object System.Drawing.Size(180, 25)
-    $backgroundCombo.Anchor = "Top,Right"
-    $backgroundCombo.DropDownStyle = "DropDownList"
-    [void]$backgroundCombo.Items.AddRange(@("흰색/검은색 체크무늬", "초록 바탕"))
-    $previewForm.Controls.Add($backgroundCombo)
-
-    $pageCombo = New-Object System.Windows.Forms.ComboBox
-    $pageCombo.Location = New-Object System.Drawing.Point(700, 8)
-    $pageCombo.Size = New-Object System.Drawing.Size(262, 25)
-    $pageCombo.Anchor = "Top,Right"
-    $pageCombo.DropDownStyle = "DropDownList"
-    for ($index = 0; $index -lt $atlasPaths.Count; $index++) {
-        [void]$pageCombo.Items.Add("페이지 $index - " + [IO.Path]::GetFileName([string]$atlasPaths[$index]))
-    }
-    $previewForm.Controls.Add($pageCombo)
-
-    $warningBox = New-Object System.Windows.Forms.TextBox
-    $warningBox.Location = New-Object System.Drawing.Point(12, 40)
-    $warningBox.Size = New-Object System.Drawing.Size(950, 70)
-    $warningBox.Multiline = $true
-    $warningBox.ReadOnly = $true
-    $warningBox.ScrollBars = "Vertical"
-    $warningBox.Anchor = "Top,Left,Right"
-    $warningText = Format-Diagnostics $result.warnings
-    $warningBox.Text = if ($warningText) { "경고:`r`n$warningText" } else { "검사 결과: 오류나 경고가 없습니다." }
-    $previewForm.Controls.Add($warningBox)
-
-    $scrollPanel = New-Object System.Windows.Forms.Panel
-    $scrollPanel.Location = New-Object System.Drawing.Point(12, 120)
-    $scrollPanel.Size = New-Object System.Drawing.Size(950, 545)
-    $scrollPanel.Anchor = "Top,Bottom,Left,Right"
-    $scrollPanel.AutoScroll = $true
-    $scrollPanel.BorderStyle = "FixedSingle"
-    $previewForm.Controls.Add($scrollPanel)
-
-    $picture = New-Object System.Windows.Forms.PictureBox
-    $picture.Location = New-Object System.Drawing.Point(0, 0)
-    $picture.SizeMode = "Normal"
-    $scrollPanel.Controls.Add($picture)
-
-    $updatePreview = {
-        if ($pageCombo.SelectedIndex -lt 0) { return }
-        if ($picture.Image) {
-            $oldImage = $picture.Image
-            $picture.Image = $null
-            $oldImage.Dispose()
-        }
-        $backgroundMode = if ($backgroundCombo.SelectedIndex -eq 1) { "green" } else { "checker" }
-        $script:previewBackground = $backgroundMode
-        $pageImage = New-PreviewComposite ([string]$atlasPaths[$pageCombo.SelectedIndex]) $backgroundMode
-        $picture.Image = $pageImage
-        $picture.Size = New-Object System.Drawing.Size($pageImage.Width, $pageImage.Height)
-        $currentPage = $pageCombo.SelectedIndex + 1
-        $summary.Text = (
-            "문장 $($result.entry_count)개  |  페이지 $currentPage/$($atlasPaths.Count)" +
-            "  |  크기 $($pageImage.Width) × $($pageImage.Height)px"
-        )
-        $scrollPanel.AutoScrollPosition = New-Object System.Drawing.Point(0, 0)
-    }
-    $pageCombo.Add_SelectedIndexChanged($updatePreview)
-    $backgroundCombo.Add_SelectedIndexChanged($updatePreview)
-    $backgroundCombo.SelectedIndex = if ($script:previewBackground -eq "green") { 1 } else { 0 }
-    $pageCombo.SelectedIndex = 0
-
-    [void]$previewForm.ShowDialog($form)
-    if ($picture.Image) {
-        $oldImage = $picture.Image
-        $picture.Image = $null
-        $oldImage.Dispose()
-    }
-    $previewForm.Dispose()
-}
+. (Join-Path $scriptDir "atlas_preview.ps1")
 
 $addFontButton.Add_Click({
     $dialog = New-Object System.Windows.Forms.OpenFileDialog

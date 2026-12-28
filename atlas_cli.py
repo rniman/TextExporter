@@ -56,6 +56,7 @@ def main() -> None:
                     "atlas": str(atlas_paths[0]),
                     "atlases": [str(path) for path in atlas_paths],
                     "json": str(json_path),
+                    "rendered_padding": options.rendered_padding,
                 }
             )
         print(json.dumps(result, ensure_ascii=True))

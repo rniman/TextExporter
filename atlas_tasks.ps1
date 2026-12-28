@@ -131,8 +131,11 @@ function Update-AtlasJob {
         if ($job.Stage -eq 'preview') {
             $status.Text = "검사 완료: 문장 $($result.entry_count)개, 아틀라스 $($result.page_count)페이지"
             Save-UserSettings
-            Show-AtlasPreview $result
+            $previewChoice = Show-AtlasPreview $result
             Save-UserSettings
+            Complete-AtlasJob
+            if ($previewChoice -eq [Windows.Forms.DialogResult]::OK) { Start-AtlasJob }
+            return
         } else {
             $status.Text = "완료: 아틀라스 $($job.PageCount)페이지, atlas.json"
             Save-UserSettings

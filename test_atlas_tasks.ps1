@@ -5,13 +5,18 @@ $ErrorActionPreference = 'Stop'
 function Show-AtlasPreview($result) {
     if (-not (Test-Path -LiteralPath $result.atlas) -or $result.entry_count -ne 3) { throw 'Incomplete preview' }
     $script:outcome = 'preview'
+    if ($script:generateFromPreview) { return [Windows.Forms.DialogResult]::OK }
+    return [Windows.Forms.DialogResult]::Cancel
 }
 function Show-ExportResult($result, $directory, $count) {
     if (-not (Test-Path -LiteralPath $result.json) -or $count -ne 1) { throw 'Incomplete export' }
     $script:outcome = 'generated'
 }
 function Show-AtlasError($message, $title) { $script:outcome = $title; $script:details = $message }
-function Confirm-AtlasWarnings($warnings) { return $true }
+function Confirm-AtlasWarnings($warnings) {
+    if ($script:rejectWarnings) { $script:outcome = 'declined'; return $false }
+    return $true
+}
 
 function Test-AtlasShortcut([string]$shortcut, [string]$expected) {
     $script:outcome = ''
@@ -41,6 +46,16 @@ try {
     $searchBox.Text = 'menu_start'
     Update-EditorFilter
     Test-AtlasShortcut 'F5' 'preview'
+    if (Test-Path -LiteralPath $testPath) { throw 'Closing preview wrote output' }
+    $script:generateFromPreview = $true
+    $script:rejectWarnings = $true
+    $editor.Rows[0].Cells[1].Value = "Test $([char]0x0378)"
+    Test-AtlasShortcut 'F5' 'declined'
+    if (Test-Path -LiteralPath $testPath) { throw 'Preview bypassed warning confirmation' }
+    $editor.Rows[0].Cells[1].Value = '게임 시작'
+    $script:rejectWarnings = $false
+    Test-AtlasShortcut 'F5' 'generated'
+    if (-not (Test-Path -LiteralPath "$testPath\atlas_0.png")) { throw 'Preview did not generate output' }
     Test-AtlasShortcut 'Control,Enter' 'generated'
     $metadata = Get-Content -LiteralPath (Join-Path $testPath 'atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if (@($metadata.sprites.PSObject.Properties).Count -ne 3) { throw 'Filtered export omitted entries' }
