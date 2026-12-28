@@ -248,7 +248,9 @@ The repository does not include personal settings. A fresh checkout starts with 
 
 A `*` before the project name indicates unsaved edits to entries or output options. Saving local settings leaves the project file unchanged. Closing a modified project with an associated file prompts you to save it.
 
-Version 3 projects and local settings store IDs and text separately in an `entries` array, preserving blank rows, invalid IDs, whitespace and line breaks. Older `source` files open normally and are upgraded on save. Keep a copy of the original if you also use older app versions, which cannot read version 3 entries.
+Version 3 projects and local settings store IDs and text separately in an `entries` array, preserving blank rows, invalid IDs, whitespace and line breaks. Saving an older project upgrades it to version 3. Use **Save As** to keep the original for older app versions.
+
+Legacy `source` projects with only one identifier (the `DX12TextAtlasProject` format marker or numeric version 1 or 2) open as drafts and prompt for a destination on first save. Use **Import (가져오기)** for JSON text dictionaries without either identifier. This preserves `source` as an entry ID.
 
 **Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
 

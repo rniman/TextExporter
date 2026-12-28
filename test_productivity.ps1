@@ -10,7 +10,7 @@ function Select-ProjectDestination {
     return $script:destination
 }
 function Show-ProjectSaveError([string]$message) { $script:failure = $message }
-function Confirm-ProjectReplacement { return $true }
+function Confirm-ProjectReplacement { $script:replacements++; return $true }
 function Show-ProjectCloseChoice { return $script:closeChoice }
 function Get-EditorClipboardText { return "alpha`r`nbeta`r`n" }
 function Invoke-TestKey([string]$keys) {
@@ -27,7 +27,10 @@ $base = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
 $settingsPath = "$base.settings.json"
 $first = "$base.first.textatlas.json"
 $second = "$base.second.textatlas.json"
+$other = "$base.strings.json"
+$upgrade = "$base.upgrade.textatlas.json"
 $script:prompts = 0
+$script:replacements = 0
 try {
     $form.TopLevel = $false
     $form.Visible = $true
@@ -70,6 +73,67 @@ try {
     $script:closeChoice = 'Yes'
     Assert-Result ((Confirm-ProjectClose) -and -not $script:projectDirty) 'Save on close failed'
     Assert-Result ((Read-StateFile $first).entries[1].text -ne '두 번째' -and (Read-StateFile $second).entries[1].text -eq '두 번째') 'Save As still targeted old path'
+
+    # "source" is also a valid localization ID. A rejected open must not retarget Ctrl+S.
+    $settingsHash = (Get-FileHash -LiteralPath $settingsPath).Hash
+    foreach ($json in @(
+        '{"source":"출처","menu_start":"게임 시작","menu_exit":"게임 종료"}',
+        '{"source":"key=value"}',
+        '{"source":"출처","version":"2","menu_start":"시작"}'
+    )) {
+        $edit = $editor.Rows[0].Cells[1].Value + '!'
+        Edit-TestCell 0 1 $edit
+        Set-Content -LiteralPath $other -Value $json -Encoding UTF8
+        $hash = (Get-FileHash -LiteralPath $other).Hash
+        $rejected = $false
+        try { Open-EditorProject $other } catch { $rejected = $_.Exception.Message -like '*가져오기*' }
+        Assert-Result ($rejected -and $script:replacements -eq 0) 'Text dictionary accepted as a project'
+        Assert-Result ($script:projectPath -eq $second -and $script:projectDirty -and $undoButton.Enabled -and
+            $editor.Rows[0].Cells[1].Value -ceq $edit) 'Rejected open changed the active project'
+        Assert-Result ((Get-FileHash -LiteralPath $settingsPath).Hash -eq $settingsHash) 'Rejected open changed settings'
+        Invoke-TestKey 'Control,S'
+        Assert-Result ((Get-FileHash -LiteralPath $other).Hash -eq $hash -and
+            (Read-StateFile $second).entries[0].text -ceq $edit) 'Ctrl+S overwrote the text dictionary'
+        $items = @(Read-TextEntries $other)
+        Assert-Result ($items.Count -eq ($json | ConvertFrom-Json).PSObject.Properties.Name.Count -and
+            $items[0].id -ceq 'source') 'Text import lost IDs'
+    }
+    foreach ($invalid in @(
+        '[{"format":"DX12TextAtlasProject","version":2,"source":"old=이전"}]',
+        '{"format":"DX12TextAtlasProject","version":0,"source":"old=이전"}',
+        '{"format":"other","version":1,"source":"old=이전"}',
+        '{"version":3,"entries":[]}'
+    )) {
+        Set-Content -LiteralPath $other -Value $invalid -Encoding UTF8
+        $rejected = $false
+        try { Open-EditorProject $other } catch { $rejected = $true }
+        Assert-Result ($rejected -and $script:replacements -eq 0) 'Invalid project reached replacement prompt'
+    }
+
+    Write-StateFile $settingsPath @{source='old=이전 작업'}
+    Load-UserSettings
+    Assert-Result (-not $script:projectPath -and (Get-EditorSource) -eq 'old=이전 작업') 'Unmarked personal settings lost'
+    foreach ($legacy in @(
+        @{version=1; source='old=이전 문장'},
+        @{format='DX12TextAtlasProject'; source='old=이전 문장'}
+    )) {
+        Write-StateFile $other $legacy
+        $hash = (Get-FileHash -LiteralPath $other).Hash
+        Open-EditorProject $other
+        Assert-Result (-not $script:projectPath -and (Get-EditorSource) -eq 'old=이전 문장') 'Unverified legacy file attached'
+        Edit-TestCell 0 1 '새 문장'
+        $script:destination = ''
+        Invoke-TestKey 'Control,S'
+        Assert-Result ($script:projectDirty -and -not $script:projectPath) 'Cancelling legacy save lost edits'
+        $script:destination = $upgrade
+        Invoke-TestKey 'Control,S'
+        Assert-Result ($script:projectPath -eq $upgrade -and (Read-StateFile $upgrade).entries[0].text -eq '새 문장' -and
+            (Get-FileHash -LiteralPath $other).Hash -eq $hash) 'Legacy Save As changed its source'
+    }
+    Write-StateFile $other @{format='DX12TextAtlasProject'; version=2; source='old=이전 문장'}
+    Open-EditorProject $other
+    Invoke-TestKey 'Control,S'
+    Assert-Result ($script:projectPath -eq $other -and (Read-StateFile $other).version -eq 3) 'Known v2 project did not upgrade in place'
     Open-EditorProject $first
     Assert-Result ($script:projectPath -eq $first -and -not $undoButton.Enabled -and -not $redoButton.Enabled) 'Project did not reset history'
     $editor.CurrentCell = $editor.Rows[2].Cells[0]
@@ -129,5 +193,5 @@ try {
         $load.TotalMilliseconds, $edit.TotalMilliseconds, $filter.TotalMilliseconds, $reset.TotalMilliseconds)
 } finally {
     $form.Dispose()
-    foreach ($file in $first, $second, $settingsPath) { [IO.File]::Delete($file) }
+    foreach ($file in $first, $second, $other, $upgrade, $settingsPath) { [IO.File]::Delete($file) }
 }

@@ -714,13 +714,19 @@ function Set-NumericValue($control, $value) {
     $control.Value = $number
 }
 
-function Assert-ProjectState($state) {
+function Assert-ProjectState($state, [switch]$PersonalSettings) {
     if ($null -eq $state) { throw "설정 파일이 비어 있습니다." }
-    if ($state.format -and $state.format -ne "DX12TextAtlasProject") {
-        throw "지원하지 않는 프로젝트 파일입니다."
+    # Both "source" and "version" can be IDs in a string dictionary.
+    # Only an explicit project marker or a numeric legacy version identifies a project.
+    $hasFormat = $null -ne $state.format
+    $hasVersion = $null -ne $state.version
+    if (($hasFormat -and ($state.format -isnot [string] -or $state.format -cne 'DX12TextAtlasProject')) -or
+        ($hasVersion -and $state.version -isnot [int] -and $state.version -isnot [long]) -or
+        -not ($hasFormat -or $hasVersion -or $PersonalSettings)) {
+        throw "프로젝트 형식을 확인할 수 없습니다. 문장 목록은 '가져오기'를 사용하세요."
     }
     if ($state.version -eq 3) {
-        if ($state.format -ne 'DX12TextAtlasProject' -or $state.entries -isnot [array]) {
+        if (-not $hasFormat -or $state.entries -isnot [array]) {
             throw "프로젝트의 문장 목록이 올바르지 않습니다."
         }
         foreach ($entry in $state.entries) {
@@ -728,7 +734,7 @@ function Assert-ProjectState($state) {
                 throw "프로젝트의 각 행에는 문자열 id와 text가 필요합니다."
             }
         }
-    } elseif ($state.source -isnot [string] -or ($state.version -and $state.version -notin @(1, 2))) {
+    } elseif ($state.source -isnot [string] -or ($hasVersion -and $state.version -notin @(1, 2))) {
         throw "지원하지 않는 프로젝트입니다. 문장 목록은 '가져오기'를 사용하세요."
     }
 }
@@ -783,8 +789,8 @@ function Set-RenderOptions($state, [switch]$Legacy) {
     return $missingFont
 }
 
-function Apply-State($state) {
-    Assert-ProjectState $state
+function Apply-State($state, [switch]$PersonalSettings) {
+    Assert-ProjectState $state -PersonalSettings:$PersonalSettings
     $missingFont = Set-RenderOptions $state -Legacy:($state.version -ne 3)
     if (-not [string]::IsNullOrWhiteSpace([string]$state.output_dir)) {
         $outputBox.Text = [string]$state.output_dir
@@ -811,7 +817,12 @@ function Write-StateFile([string]$path, $state = (Get-CurrentState)) {
 }
 
 function Read-StateFile([string]$path) {
-    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop)
+    $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop
+    # Windows PowerShell unwraps one-element arrays during JSON conversion.
+    if (-not $raw -or -not $raw.TrimStart().StartsWith('{')) {
+        throw "프로젝트 파일을 선택하세요. 문장 목록은 '가져오기'를 사용하세요."
+    }
+    return ConvertFrom-Json -InputObject $raw -ErrorAction Stop
 }
 
 function Save-UserSettings {
@@ -840,7 +851,7 @@ function Load-UserSettings {
     if (-not (Test-Path -LiteralPath $settingsPath)) { return }
     try {
         $state = Read-StateFile $settingsPath
-        $missingFont = Apply-State $state
+        $missingFont = Apply-State $state -PersonalSettings
         Restore-Workspace $state
         Set-SettingsCollapsed ([bool]$state.settings_collapsed)
         Clear-EditorHistory
@@ -1322,8 +1333,13 @@ function Open-EditorProject([string]$path) {
         throw
     }
     Clear-EditorHistory
-    Set-ProjectBaseline ([IO.Path]::GetFullPath($path))
-    $status.Text = "프로젝트를 불러왔습니다: " + $projectLabel.Text
+    if ($state.format -and $state.version) {
+        Set-ProjectBaseline ([IO.Path]::GetFullPath($path))
+        $status.Text = "프로젝트를 불러왔습니다: " + $projectLabel.Text
+    } else {
+        Set-ProjectBaseline '' ([IO.Path]::GetFileName($path) + ' (사본)')
+        $status.Text = '구버전 프로젝트를 사본으로 열었습니다. 첫 저장 때 새 파일을 선택하세요.'
+    }
     if ($missingFont) {
         [System.Windows.Forms.MessageBox]::Show(
             "프로젝트의 폰트 '$missingFont'가 등록되어 있지 않아 현재 기본 폰트를 사용합니다.",
