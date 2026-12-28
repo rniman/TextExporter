@@ -35,6 +35,10 @@ powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
 
 Use **Collapse settings (설정 접기)** to make more room for the table. **Expand settings (설정 펼치기)** restores the selected tab. The app remembers this preference locally.
 
+Click **프리셋 저장** beside the settings tabs to save font, sprite, layout and rendering options. Select a preset and click **적용** to apply it. Choose **기본 설정** to restore the defaults. Entries and the output folder stay unchanged. Overwriting or deleting a personal preset requires confirmation.
+
+Use **다크 모드** or **라이트 모드** to switch the editor and preview window theme. The preview background and exported PNG colors stay unchanged. Themes and personal presets are stored only in `user_settings.json`.
+
 The **Text color (글자색)** swatch shows transparency against a checkerboard. The `#RRGGBBAA` field and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
 
 The footer shows the current stage and elapsed time during preview and generation. Editing, starting a second job and closing the window are disabled until the job finishes.
@@ -160,10 +164,16 @@ Entries that exceed the **Maximum page height (페이지 최대 높이)** are sp
 
 The preview opens in **Fit to window (화면 맞춤)** mode. The header shows the filename, actual page dimensions, and page and total entry counts. Page 1 corresponds to `atlas_0.png` and JSON `texture_index` 0.
 
+Select an entry in the table and press F5 to open its page with the sprite pinned. Search matches also pin automatically. Click the pinned sprite again to resume hover inspection.
+
 | Control | Action |
 | --- | --- |
 | Mouse wheel, − / +, zoom list | Zoom from 5% to 800% in manual mode. |
 | 100% / 맞춤 | Switch between actual pixels and fit to window. |
+| Ctrl+F | Search IDs or text across all pages. Press Enter or Shift+Enter for the next or previous match. |
+| 선택 맞춤 | Center the pinned sprite and adjust the zoom to fit it. |
+| ID 복사 / UV 복사 | Copy the pinned ID or the UV array from `atlas.json`. |
+| Double-click / 표로 이동 | Close the preview and jump to the text cell, clearing filters if needed. |
 | Drag | Pan the image. |
 | UV 경계 / 패딩 | Show sprite bounds in cyan and scaled padding in orange. |
 | Hover / click | Inspect the ID, text, pixel position, dimensions and UV coordinates. Click to pin the details and click again to release. |
@@ -247,6 +257,9 @@ Version 3 projects and local settings store IDs and text separately in an `entri
 ```text
 TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
+ui_theme.ps1          Light and dark control colors
+workspace_settings.ps1  Personal presets and theme selection
+test_workspace.ps1    Preset and theme tests
 editor_actions.ps1    History, duplication, filters, paste and shortcuts
 project_actions.ps1   Project saving and change tracking
 EditorGrid.cs         Row validation, duplicate ID tracking and filters

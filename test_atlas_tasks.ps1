@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 function Show-AtlasPreview($result) {
     if (-not (Test-Path -LiteralPath $result.atlas) -or $result.entry_count -ne 3) { throw 'Incomplete preview' }
     $script:outcome = 'preview'
+    if ($script:editFromPreview) { return [PSCustomObject]@{ EditId = 'menu_exit' } }
     if ($script:generateFromPreview) { return [Windows.Forms.DialogResult]::OK }
     return [Windows.Forms.DialogResult]::Cancel
 }
@@ -52,6 +53,13 @@ try {
     Test-AtlasShortcut 'F5' 'preview'
     if ($script:renderState -ne 'passed') { throw 'Validation success was not shown' }
     if (Test-Path -LiteralPath $testPath) { throw 'Closing preview wrote output' }
+    $script:editFromPreview = $true
+    Test-AtlasShortcut 'F5' 'preview'
+    if ($script:filterActive -or $editor.CurrentCell.RowIndex -ne 2 -or $editor.CurrentCell.ColumnIndex -ne 1 -or
+        (Test-Path -LiteralPath $testPath)) { throw 'Preview edit did not return to the hidden text cell' }
+    $script:editFromPreview = $false
+    $searchBox.Text = 'menu_start'
+    Update-EditorFilter
     $script:generateFromPreview = $true
     $script:rejectWarnings = $true
     $editor.Rows[0].Cells[1].Value = "Test $([char]0x0378)"

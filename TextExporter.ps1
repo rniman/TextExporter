@@ -3,6 +3,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+. (Join-Path $scriptDir 'ui_theme.ps1')
 $fontsDir = Join-Path $scriptDir "fonts"
 $defaultFontName = "NotoSansKR-Variable.ttf"
 $bundledFontNames = @(
@@ -612,6 +613,7 @@ function Show-ImportChoice([int]$currentCount, [int]$incomingCount) {
         }
     }
     try {
+        Set-DialogTheme $dialog
         switch ($dialog.ShowDialog($form)) {
             'Yes' { return 'Append' }
             'No' { return 'Replace' }
@@ -731,18 +733,13 @@ function Assert-ProjectState($state) {
     }
 }
 
-function Apply-State($state) {
-    Assert-ProjectState $state
-
+function Set-RenderOptions($state, [switch]$Legacy) {
     $missingFont = ""
     if ($state.selected_font) {
         $fontName = [string]$state.selected_font
         if (-not (Select-FontByName $fontName)) {
             $missingFont = $fontName
         }
-    }
-    if ($null -ne $state.output_dir -and -not [string]::IsNullOrWhiteSpace([string]$state.output_dir)) {
-        $outputBox.Text = [string]$state.output_dir
     }
     Set-NumericValue $fontSize $state.font_size
     Set-NumericValue $padding $state.padding
@@ -756,7 +753,7 @@ function Apply-State($state) {
     if ($state.max_atlas_height -and $maxAtlasHeight.Items.Contains([string]$state.max_atlas_height)) {
         $maxAtlasHeight.SelectedItem = [string]$state.max_atlas_height
     }
-    if ($state.version -eq 3 -and $state.text_color -is [string]) {
+    if (-not $Legacy -and $state.text_color -is [string]) {
         $colorBox.Text = $state.text_color
     } elseif ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$')) {
         $colorBox.Text = ([string]$state.text_color).ToUpperInvariant()
@@ -779,16 +776,25 @@ function Apply-State($state) {
         default { $verticalAlignment.SelectedIndex = 1 }
     }
     Update-SpriteSizeControls
+    if ($state.render_scale) {
+        $scaleName = ([double]$state.render_scale).ToString("0.#", [System.Globalization.CultureInfo]::InvariantCulture) + "x"
+        if ($renderScale.Items.Contains($scaleName)) { $renderScale.SelectedItem = $scaleName }
+    }
+    return $missingFont
+}
+
+function Apply-State($state) {
+    Assert-ProjectState $state
+    $missingFont = Set-RenderOptions $state -Legacy:($state.version -ne 3)
+    if (-not [string]::IsNullOrWhiteSpace([string]$state.output_dir)) {
+        $outputBox.Text = [string]$state.output_dir
+    }
     $script:previewBackground = if ($state.preview_background -match '^(gray|checker|green|black|white|#[0-9a-f]{6})$') {
         [string]$state.preview_background
     } else { 'gray' }
     if (-not [string]::IsNullOrWhiteSpace([string]$state.help_topic)) { $script:helpTopic = [string]$state.help_topic }
     if ($state.help_window_width) { $script:helpWindowWidth = [Math]::Max(700, [int]$state.help_window_width) }
     if ($state.help_window_height) { $script:helpWindowHeight = [Math]::Max(450, [int]$state.help_window_height) }
-    if ($state.render_scale) {
-        $scaleName = ([double]$state.render_scale).ToString("0.#", [System.Globalization.CultureInfo]::InvariantCulture) + "x"
-        if ($renderScale.Items.Contains($scaleName)) { $renderScale.SelectedItem = $scaleName }
-    }
     if ($state.version -eq 3) { Set-EditorEntries $state.entries }
     else { Set-EditorEntries @(ConvertFrom-EditorSource $state.source) }
 
@@ -812,6 +818,8 @@ function Save-UserSettings {
     try {
         $state = Get-CurrentState
         $state.settings_collapsed = ($root.RowStyles[1].Height -eq 0)
+        $state.dark_mode = $script:darkMode
+        $state.presets = @($script:presets.psbase.Values)
         Write-StateFile $settingsPath $state
         $script:lastSettingsSaveError = $null
     } catch {
@@ -833,6 +841,7 @@ function Load-UserSettings {
     try {
         $state = Read-StateFile $settingsPath
         $missingFont = Apply-State $state
+        Restore-Workspace $state
         Set-SettingsCollapsed ([bool]$state.settings_collapsed)
         Clear-EditorHistory
         Set-ProjectBaseline '' '이전 작업'
@@ -986,6 +995,7 @@ function Show-HelpWindow {
 
     $selectedIndex = $topicList.Items.IndexOf($script:helpTopic)
     $topicList.SelectedIndex = if ($selectedIndex -ge 0) { $selectedIndex } else { 0 }
+    Set-DialogTheme $helpForm
     [void]$helpForm.ShowDialog($form)
     $helpForm.Dispose()
 }
@@ -1051,6 +1061,7 @@ function Show-ExportResult($result, [string]$outputDirectory, [int]$pageCount) {
     $openJsonButton.Add_Click({ Open-ExternalPath ([string]$result.json) $false })
     $closeButton.Add_Click({ $resultForm.Close() })
 
+    Set-DialogTheme $resultForm
     [void]$resultForm.ShowDialog($form)
     $resultForm.Dispose()
 }
@@ -1137,11 +1148,11 @@ function Update-ColorSample {
         $colorButton.Tag = [Drawing.Color]::FromArgb($alpha, $rgb)
         $opacity.Enabled = $true
         $opacity.Value = $alpha
-        $colorBox.BackColor = [Drawing.Color]::White
+        $colorBox.BackColor = $palette.Field
     } else {
         $colorButton.Tag = $null
         $opacity.Enabled = $false
-        $colorBox.BackColor = [Drawing.Color]::MistyRose
+        $colorBox.BackColor = $palette.Invalid
     }
     $colorButton.Invalidate()
 }
@@ -1351,6 +1362,8 @@ $loadButton.Add_Click({
 $spriteSizeMode.Add_SelectedIndexChanged({ Update-SpriteSizeControls })
 Update-SpriteSizeControls
 Refresh-Fonts
+. (Join-Path $scriptDir "workspace_settings.ps1")
+Set-UiTheme $false
 [void](Update-RowValidation)
 Set-ProjectBaseline ''
 if ($MyInvocation.InvocationName -ne '.') {

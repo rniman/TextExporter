@@ -10,6 +10,7 @@ namespace TextExporter
     {
         public string Id;
         public string Text;
+        public int Page;
         public Rectangle Bounds;
         public double[] UV;
     }
@@ -44,6 +45,7 @@ namespace TextExporter
             DoubleBuffered = true;
             ResizeRedraw = true;
             AutoScroll = true;
+            SetStyle(ControlStyles.StandardDoubleClick, true);
             TabStop = true;
             BackColor = Color.FromArgb(34, 43, 60);
             using (Bitmap tile = new Bitmap(24, 24))
@@ -192,6 +194,29 @@ namespace TextExporter
             Pinned = pin;
             Invalidate();
             if (SelectionChanged != null) SelectionChanged(this, EventArgs.Empty);
+        }
+
+        public void Reveal(PreviewSprite item, bool fitSelection)
+        {
+            if (item == null) { SetSelection(null, false); return; }
+            if (page == null || Array.IndexOf(sprites, item) < 0) return;
+            SetSelection(item, true);
+            Rectangle r = item.Bounds;
+            if (fitSelection)
+            {
+                // Reserve room for both scroll bars and a margin around the selection.
+                // Page fit still works when even 5% would crop a large sprite.
+                int level = 0;
+                foreach (int candidate in ZoomLevels)
+                    if (r.Width * candidate <= (Width - 48) * 100 &&
+                        r.Height * candidate <= (Height - 48) * 100) level = candidate;
+                SetZoom(level, Point.Empty);
+            }
+            Rectangle image = ImageBounds;
+            AutoScrollPosition = new Point(
+                Math.Max(0, (int)((r.X + r.Width / 2.0) * image.Width / page.Width - ClientSize.Width / 2.0)),
+                Math.Max(0, (int)((r.Y + r.Height / 2.0) * image.Height / page.Height - ClientSize.Height / 2.0)));
+            Invalidate();
         }
 
         protected override void OnMouseDown(MouseEventArgs e)

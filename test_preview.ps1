@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 function Assert-Preview([bool]$condition, [string]$message) {
     if (-not $condition) { throw $message }
 }
+function Set-PreviewClipboard([string]$text) { $script:copied = $text }
 
 function Send-PreviewMouse($method, $point, $button = 'None', $delta = 0) {
     $eventArgs = [Windows.Forms.MouseEventArgs]::new($button, 1, $point.X, $point.Y, $delta)
@@ -88,8 +89,49 @@ try {
     Assert-Preview ((Get-CurrentState).preview_background -eq '#214263') 'Custom background not saved'
     $view.Generate.PerformClick()
     Assert-Preview ($view.Window.DialogResult -eq 'OK') 'Generate did not signal the parent'
+    $view.Window.Dispose()
+
+    $form.TopLevel = $false
+    $form.Visible = $true
+    Set-EditorEntries $config.entries
+    $editor.Rows.Insert(1, [object[]]@('', ''))
+    $editor.CurrentCell = $editor.Rows[5].Cells[1]
+    Set-UiTheme $true
+    $view = New-AtlasPreview $result
+    $view.Window.TopLevel = $false
+    $view.Window.Visible = $true
+    $view.Window.Size = $view.Window.MinimumSize
+    [Windows.Forms.Application]::DoEvents()
+    $canvas = $view.Canvas
+    Assert-Preview ($canvas.Pinned -and $canvas.SelectedSprite.Id -eq 'key5' -and $view.Pages.SelectedIndex -eq 2) 'Active editor row did not open on its page'
+    Assert-Preview ($view.Search.Width -ge 150 -and $canvas.Height -gt 100 -and $view.Window.BackColor -eq $palette.Surface) 'Dark preview layout failed'
+    $view.Search.Text = 'pAgE'
+    Assert-Preview ($view.Hits.Count -eq 5 -and $view.Pages.SelectedIndex -eq 0) 'Text did not match across pages'
+    $view.Previous.PerformClick()
+    Assert-Preview ($view.Pages.SelectedIndex -eq 2 -and $view.Match.Text -eq '5 / 5') 'Previous did not wrap'
+    $view.Next.PerformClick()
+    Assert-Preview ($canvas.SelectedSprite.Id -eq 'key1') 'Next did not wrap'
+    $view.Search.Text = 'missing'
+    Assert-Preview (-not $canvas.SelectedSprite -and -not $view.Edit.Enabled -and -not $view.Next.Enabled) 'Stale match after unsuccessful search'
+    $view.Search.Text = 'KEY4'
+    $view.CopyId.PerformClick()
+    Assert-Preview ($script:copied -ceq 'key4') 'Incorrect ID copy'
+    $view.CopyUV.PerformClick()
+    $uv = $script:copied | ConvertFrom-Json
+    Assert-Preview ($uv.Count -eq 4 -and -not (Compare-Object $view.Metadata.sprites.key4.uv $uv)) 'UV lost precision'
+    $view.FocusSprite.PerformClick()
+    $r = $canvas.SelectedSprite.Bounds
+    $point = [Drawing.Point]::new(($canvas.ImageBounds.X + ($r.X + $r.Width / 2) * $canvas.ViewScale),
+        ($canvas.ImageBounds.Y + ($r.Y + $r.Height / 2) * $canvas.ViewScale))
+    Assert-Preview ($canvas.ClientRectangle.Contains($point) -and $canvas.HitTest($point).Id -eq 'key4') 'Selected sprite was not centered'
+    Send-PreviewMouse OnMouseDoubleClick $point Left
+    Assert-Preview ($view.EditId -eq 'key4' -and $view.Window.DialogResult -eq 'Cancel') 'Double click did not request edit'
+    $searchBox.Text = 'key1'
+    Update-EditorFilter
+    Show-EditorSprite $view.EditId
+    Assert-Preview ($editor.CurrentCell.RowIndex -eq 4 -and $editor.CurrentCell.ColumnIndex -eq 1 -and -not $script:filterActive) 'Return to hidden row failed'
     Assert-Preview ((Get-FileHash -LiteralPath $result.atlas).Hash -eq $hash) 'Preview modified PNG'
-    Write-Output 'Preview layout, page selection, overlays, hit testing, zoom and panning passed.'
+    Write-Output 'Preview layout, overlays, zoom, search, copy and editor navigation passed.'
 } finally {
     if ($view) { $view.Window.Dispose() }
     $form.Dispose()

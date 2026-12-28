@@ -5,7 +5,7 @@ $atlasTimer.Interval = 100
 $form.Add_Disposed({ $atlasTimer.Dispose() })
 
 function Set-AtlasBusy([bool]$busy) {
-    foreach ($control in @($header, $settingsTabs, $editorPanel, $outputBox, $folderActions, $actionRow)) {
+    foreach ($control in @($header, $settingsHost, $editorPanel, $outputBox, $folderActions, $actionRow)) {
         $control.Enabled = -not $busy
     }
     $progressBar.Visible = $busy
@@ -147,7 +147,8 @@ function Update-AtlasJob {
             $previewChoice = Show-AtlasPreview $result
             Save-UserSettings
             Complete-AtlasJob
-            if ($previewChoice -eq [Windows.Forms.DialogResult]::OK) { Start-AtlasJob }
+            if ($previewChoice.EditId) { Show-EditorSprite $previewChoice.EditId }
+            elseif ($previewChoice -eq [Windows.Forms.DialogResult]::OK) { Start-AtlasJob }
             return
         } else {
             $status.Text = "완료: 아틀라스 $($job.PageCount)페이지, atlas.json"

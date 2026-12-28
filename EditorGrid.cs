@@ -58,6 +58,14 @@ public sealed class EditorGrid
     }
 
     public EditorGrid(DataGridView grid) { this.grid = grid; }
+    private Color invalidColor = Color.MistyRose, duplicateColor = Color.LightSalmon;
+
+    public void SetIssueColors(Color invalid, Color duplicate)
+    {
+        invalidColor = invalid;
+        duplicateColor = duplicate;
+        foreach (int index in errors.Keys.ToArray()) Check(index);
+    }
 
     public void MarkSaved()
     {
@@ -130,15 +138,15 @@ public sealed class EditorGrid
             int other = group.Min == index ? group.Max : group.Min;
             message = (other + 1) + "행과 ID가 중복됩니다. 대소문자를 구분하지 않습니다.";
         }
-        SetIssue(index, 0, message, duplicate ? Color.LightSalmon : Color.MistyRose);
-        SetIssue(index, 1, !entry.Empty && entry.NoText ? "문장이 비어 있습니다." : null, Color.MistyRose);
+        SetIssue(index, 0, message, duplicate ? duplicateColor : invalidColor);
+        SetIssue(index, 1, !entry.Empty && entry.NoText ? "문장이 비어 있습니다." : null, invalidColor);
     }
 
     private void SetIssue(int index, int column, string message, Color color)
     {
         var cell = grid.Rows[index].Cells[column];
         if (message == null && String.IsNullOrEmpty(cell.ToolTipText)) return;
-        cell.Style.BackColor = message == null ? Color.White : color;
+        cell.Style.BackColor = message == null ? Color.Empty : color;
         cell.ToolTipText = message ?? "";
         if (message == null) return;
         List<Issue> list;

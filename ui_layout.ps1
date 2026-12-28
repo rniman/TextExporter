@@ -84,10 +84,26 @@ $header.Controls.Add($headerActions)
 $header.Add_Resize({ $projectLabel.Width = [Math]::Max(60, $header.Width - $headerActions.Width - $projectLabel.Left - 8) })
 $root.Controls.Add($header, 0, 0)
 
+$settingsHost = New-Object Windows.Forms.Panel
+$settingsHost.Dock = 'Fill'
+$settingsHost.Margin = [Windows.Forms.Padding]::new(0, 6, 0, 12)
 $settingsTabs = New-Object System.Windows.Forms.TabControl
 $settingsTabs.Dock = 'Fill'
-$settingsTabs.Margin = New-Object System.Windows.Forms.Padding(0, 6, 0, 12)
+$settingsHost.Controls.Add($settingsTabs)
 $settingsTabs.Padding = New-Object System.Drawing.Point(18, 7)
+$settingsTabs.Add_DrawItem({
+    param($sender,$e)
+    if ($e.Index -lt 0) { return }
+    $selected = $sender.SelectedIndex -eq $e.Index
+    $bg = if ($selected) { $palette.Panel } else { $palette.Bar }
+    $fg = if ($selected) { $palette.Accent } else { $palette.Text }
+    $brush = [Drawing.SolidBrush]::new($bg)
+    try {
+        $e.Graphics.FillRectangle($brush, $e.Bounds)
+        [Windows.Forms.TextRenderer]::DrawText($e.Graphics, $sender.TabPages[$e.Index].Text, $sender.Font,
+            $e.Bounds, $fg, [Windows.Forms.TextFormatFlags]'HorizontalCenter,VerticalCenter')
+    } finally { $brush.Dispose() }
+})
 function New-SettingsTab([string]$title) {
     $page = New-Object System.Windows.Forms.TabPage
     $page.Text = $title
@@ -147,12 +163,42 @@ Add-UiControl $row $individual 220
 Add-UiControl $row $generateMipmaps 220
 $row = New-UiRow $qualityTab
 $row.Controls.Add((New-UiLabel '알파 방식은 엔진의 블렌드 설정과 일치시켜 주세요. 품질 배율을 높이면 출력 해상도가 커집니다.' 850))
-$root.Controls.Add($settingsTabs, 0, 1)
+$root.Controls.Add($settingsHost, 0, 1)
+
+$workspaceBar = New-Object Windows.Forms.FlowLayoutPanel
+$workspaceBar.Size = [Drawing.Size]::new(445, 32)
+$workspaceBar.WrapContents = $false
+$settingsHost.Controls.Add($workspaceBar)
+$workspaceBar.BringToFront()
+$settingsHost.Add_Resize({ $workspaceBar.Left = $settingsHost.ClientSize.Width - $workspaceBar.Width })
+$workspaceBar.Left = $settingsHost.ClientSize.Width - $workspaceBar.Width
+$presetBox = New-Object Windows.Forms.ComboBox
+$presetBox.DropDownStyle = 'DropDownList'
+$presetBox.AccessibleName = '설정 프리셋'
+$presetBox.DropDownWidth = 260
+$presetBox.Width = 136
+$presetBox.Margin = [Windows.Forms.Padding]::new(0,4,6,0)
+$workspaceBar.Controls.Add($presetBox)
+function New-WorkspaceButton([string]$caption, [int]$width, [string]$hint) {
+    $button = New-Object Windows.Forms.Button
+    $button.Text = $caption
+    $button.Size = [Drawing.Size]::new($width, 30)
+    $button.Margin = [Windows.Forms.Padding]::new(0,0,6,0)
+    $button.Cursor = 'Hand'
+    $button.FlatStyle = 'Flat'
+    $toolTip.SetToolTip($button, $hint)
+    $workspaceBar.Controls.Add($button)
+    return $button
+}
+$applyPreset = New-WorkspaceButton '적용' 48 '선택한 프리셋의 글꼴, 배치, 렌더링 옵션을 적용합니다.'
+$savePreset = New-WorkspaceButton '프리셋 저장' 90 '문장과 출력 폴더를 제외한 설정을 저장합니다.'
+$deletePreset = New-WorkspaceButton '삭제' 48 '선택한 개인 프리셋을 삭제합니다.'
+$themeButton = New-WorkspaceButton '다크 모드' 92 '화면 테마를 바꿉니다. 출력 색상에는 영향이 없습니다.'
 
 function Set-SettingsCollapsed([bool]$collapsed) {
     $root.SuspendLayout()
     try {
-        $settingsTabs.Visible = -not $collapsed
+        $settingsHost.Visible = -not $collapsed
         $root.RowStyles[1].Height = if ($collapsed) { 0 } else { $settingsHeight }
         $settingsButton.Text = if ($collapsed) { '설정 펼치기' } else { '설정 접기' }
     } finally {

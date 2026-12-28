@@ -92,7 +92,7 @@ function Update-ResultsList {
             $item = [Windows.Forms.ListViewItem]::new($label, [int]$warning)
             $item.Tag = $issue
             $item.UseItemStyleForSubItems = $false
-            $item.ForeColor = if ($warning) { [Drawing.Color]::SaddleBrown } else { [Drawing.Color]::Firebrick }
+            $item.ForeColor = if ($warning) { $palette.Warning } else { $palette.Danger }
             $id = ''
             $location = '문장 목록'
             if ($issue.row) {
@@ -116,16 +116,16 @@ function Update-ResultsList {
 
 function Update-CheckSummary {
     $inputSummary.Text = if ($script:inputIssues.Count) { "입력 오류 $($script:inputIssues.Count)건" } else { '입력 정상' }
-    $inputSummary.ForeColor = if ($script:inputIssues.Count) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::DarkGreen }
-    $renderSummary.ForeColor = [Drawing.Color]::DarkSlateGray
+    $inputSummary.ForeColor = if ($script:inputIssues.Count) { $palette.Danger } else { $palette.Success }
+    $renderSummary.ForeColor = $palette.Muted
     $renderSummary.Text = switch ($script:renderState) {
         'running' { '렌더링 검사 중…' }
-        'passed' { $renderSummary.ForeColor = [Drawing.Color]::DarkGreen; '렌더링 검사 통과' }
-        'failed' { $renderSummary.ForeColor = [Drawing.Color]::Firebrick; '렌더링 검사 실패' }
+        'passed' { $renderSummary.ForeColor = $palette.Success; '렌더링 검사 통과' }
+        'failed' { $renderSummary.ForeColor = $palette.Danger; '렌더링 검사 실패' }
         'checked' {
             $warnings = @($script:renderIssues | Where-Object severity -eq 'warning').Count
             $errors = $script:renderIssues.Count - $warnings
-            $renderSummary.ForeColor = if ($errors) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::SaddleBrown }
+            $renderSummary.ForeColor = if ($errors) { $palette.Danger } else { $palette.Warning }
             "렌더링 오류 $($errors)건   ·   경고 $($warnings)건"
         }
         default { '렌더링 검사 필요' }
@@ -135,7 +135,7 @@ function Update-CheckSummary {
         if ($issue.row -and $issue.severity -eq 'error') { [void]$script:invalidRows.Add($issue.row - 1) }
     }
     $errorCountLabel.Text = "오류 $($script:invalidRows.Count)행"
-    $errorCountLabel.ForeColor = if ($script:invalidRows.Count) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::DarkSlateGray }
+    $errorCountLabel.ForeColor = if ($script:invalidRows.Count) { $palette.Danger } else { $palette.Muted }
     if ($script:filterActive -and -not $script:atlasJob) { $filterTimer.Start() }
     Update-ResultsList
 }
