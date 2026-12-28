@@ -12,7 +12,7 @@ $bundledFontNames = @(
 )
 $settingsPath = Join-Path $scriptDir "user_settings.json"
 $script:lastSettingsSaveError = $null
-$script:previewBackground = "checker"
+$script:previewBackground = "gray"
 $script:helpTopic = "빠른 시작"
 $script:helpWindowWidth = 900
 $script:helpWindowHeight = 620
@@ -319,7 +319,8 @@ $loadProjectButton.Anchor = "Top,Right"
 $form.Controls.Add($loadProjectButton)
 
 $loadButton = New-Object System.Windows.Forms.Button
-$loadButton.Text = "TXT/JSON 불러오기"
+$loadButton.Text = "가져오기"
+$toolTip.SetToolTip($loadButton, "TXT 또는 JSON 파일의 문장을 추가하거나 목록을 교체합니다.")
 $loadButton.Location = New-Object System.Drawing.Point(660, 283)
 $loadButton.Size = New-Object System.Drawing.Size(150, 28)
 $loadButton.Anchor = "Top,Right"
@@ -337,26 +338,28 @@ $deleteRowButton.Location = New-Object System.Drawing.Point(105, 318)
 $deleteRowButton.Size = New-Object System.Drawing.Size(95, 28)
 $form.Controls.Add($deleteRowButton)
 
-$exportTxtButton = New-Object System.Windows.Forms.Button
-$exportTxtButton.Text = "TXT 내보내기"
-$exportTxtButton.Location = New-Object System.Drawing.Point(215, 318)
-$exportTxtButton.Size = New-Object System.Drawing.Size(110, 28)
-$form.Controls.Add($exportTxtButton)
+$exportButton = New-Object System.Windows.Forms.Button
+$exportButton.Text = "내보내기 ▾"
+$form.Controls.Add($exportButton)
+$exportMenu = New-Object System.Windows.Forms.ContextMenuStrip
+$exportTxtButton = $exportMenu.Items.Add("TXT 내보내기")
+$exportJsonButton = $exportMenu.Items.Add("JSON 내보내기")
+$exportButton.Add_Click({ $exportMenu.Show($exportButton, 0, $exportButton.Height) })
+$form.Add_Disposed({ $exportMenu.Dispose() })
 
-$exportJsonButton = New-Object System.Windows.Forms.Button
-$exportJsonButton.Text = "JSON 내보내기"
-$exportJsonButton.Location = New-Object System.Drawing.Point(330, 318)
-$exportJsonButton.Size = New-Object System.Drawing.Size(120, 28)
-$form.Controls.Add($exportJsonButton)
+$settingsButton = New-Object System.Windows.Forms.Button
+$settingsButton.Text = "설정 접기"
+$form.Controls.Add($settingsButton)
 
 $editor = New-Object System.Windows.Forms.DataGridView
 $editor.Location = New-Object System.Drawing.Point(15, 351)
 $editor.Size = New-Object System.Drawing.Size(795, 308)
 $editor.AllowUserToAddRows = $true
-$editor.AllowUserToDeleteRows = $true
+$editor.AllowUserToDeleteRows = $false
 $editor.AllowUserToResizeRows = $false
 $editor.AutoSizeRowsMode = "AllCells"
-$editor.RowHeadersVisible = $false
+$editor.RowHeadersWidth = 68
+$editor.RowHeadersWidthSizeMode = "DisableResizing"
 $editor.MultiSelect = $true
 $editor.SelectionMode = "FullRowSelect"
 $editor.AutoSizeColumnsMode = "Fill"
@@ -365,12 +368,13 @@ $editor.BorderStyle = "FixedSingle"
 $editor.EditMode = "EditOnKeystrokeOrF2"
 $idColumn = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
 $idColumn.Name = "Id"
-$idColumn.HeaderText = "ID (게임 코드에서 찾을 이름)"
+$idColumn.HeaderText = "ID"
+$idColumn.ToolTipText = "게임 코드에서 문장을 찾을 이름입니다."
 $idColumn.FillWeight = 38
 $idColumn.SortMode = "NotSortable"
 $textColumn = New-Object System.Windows.Forms.DataGridViewTextBoxColumn
 $textColumn.Name = "Text"
-$textColumn.HeaderText = "실제 표시할 문장"
+$textColumn.HeaderText = "문장     (줄바꿈은 Shift+Enter 또는 \n)"
 $textColumn.FillWeight = 62
 $textColumn.SortMode = "NotSortable"
 $textColumn.DefaultCellStyle.WrapMode = "True"
@@ -392,7 +396,7 @@ $status.TextAlign = "MiddleLeft"
 $form.Controls.Add($status)
 
 $openOutputButton = New-Object System.Windows.Forms.Button
-$openOutputButton.Text = "출력 폴더"
+$openOutputButton.Text = "폴더 열기"
 $openOutputButton.Location = New-Object System.Drawing.Point(355, 680)
 $openOutputButton.Size = New-Object System.Drawing.Size(130, 34)
 $openOutputButton.Anchor = "Bottom,Right"
@@ -509,16 +513,33 @@ function Get-EditorSource {
     return ($lines -join "`r`n")
 }
 
-function Set-EditorEntries($entries) {
-    $editor.Rows.Clear()
-    foreach ($entry in $entries) {
-        if ($null -eq $entry) { continue }
-        [void]$editor.Rows.Add([string]$entry.id, [string]$entry.text)
+$script:updatingRows = $false
+function Invoke-EditorBatch([scriptblock]$batchAction) {
+    $previousSizing = $editor.AutoSizeRowsMode
+    $script:updatingRows = $true
+    $editor.SuspendLayout()
+    try {
+        $editor.AutoSizeRowsMode = 'None'
+        & $batchAction
+    } finally {
+        $script:updatingRows = $false
+        $editor.AutoSizeRowsMode = $previousSizing
+        $editor.ResumeLayout($true)
+        [void](Update-RowValidation)
     }
-    [void](Update-RowValidation)
 }
 
-function Set-EditorSource([string]$source) {
+function Set-EditorEntries($entries, [switch]$Append) {
+    Invoke-EditorBatch {
+        if (-not $Append) { $editor.Rows.Clear() }
+        foreach ($entry in $entries) {
+            if ($null -eq $entry) { continue }
+            [void]$editor.Rows.Add([string]$entry.id, [string]$entry.text)
+        }
+    }
+}
+
+function ConvertFrom-EditorSource([string]$source) {
     $entries = New-Object System.Collections.Generic.List[object]
     foreach ($rawLine in $source -split "`r?`n") {
         $line = $rawLine.Trim()
@@ -530,22 +551,109 @@ function Set-EditorSource([string]$source) {
             $entries.Add([PSCustomObject]@{ id = $line; text = "" })
         }
     }
-    Set-EditorEntries $entries
+    return $entries.ToArray()
+}
+
+function Read-TextEntries([string]$path) {
+    $raw = Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop
+    if ([string]::IsNullOrWhiteSpace($raw)) { throw "파일이 비어 있습니다." }
+    if ([IO.Path]::GetExtension($path) -ne ".json") {
+        return ConvertFrom-EditorSource $raw
+    }
+
+    $data = ConvertFrom-Json -InputObject $raw -ErrorAction Stop
+    # Windows PowerShell can unwrap a one-element JSON array.
+    if ($raw.TrimStart().StartsWith("[")) {
+        foreach ($item in $data) {
+            if ($item.id -isnot [string] -or $item.text -isnot [string]) {
+                throw "JSON 배열의 각 항목에는 문자열 id와 text가 필요합니다."
+            }
+            [PSCustomObject]@{ id = $item.id; text = (Expand-TextLineBreaks $item.text) }
+        }
+    } elseif ($data -is [PSCustomObject]) {
+        if ($data.format -eq "DX12TextAtlasProject") { throw "프로젝트 파일은 '프로젝트 열기'로 열어 주세요." }
+        foreach ($property in $data.PSObject.Properties) {
+            if ($property.Value -isnot [string]) { throw "JSON 객체의 각 ID에는 문자열 값이 필요합니다." }
+            [PSCustomObject]@{ id = $property.Name; text = (Expand-TextLineBreaks $property.Value) }
+        }
+    } else {
+        throw "문장 목록은 JSON 객체 또는 배열이어야 합니다."
+    }
+}
+
+function Show-ImportChoice([int]$currentCount, [int]$incomingCount) {
+    $dialog = New-Object System.Windows.Forms.Form
+    $dialog.Text = "문장 가져오기"
+    $dialog.StartPosition = "CenterParent"
+    $dialog.FormBorderStyle = "FixedDialog"
+    $dialog.MaximizeBox = $false
+    $dialog.MinimizeBox = $false
+    $dialog.Font = $form.Font
+    $dialog.ClientSize = [Drawing.Size]::new(440, 146)
+    $message = New-UiLabel "현재 문장 $($currentCount)개   /   가져올 문장 $($incomingCount)개" 410
+    $message.Location = [Drawing.Point]::new(16, 12)
+    $message.Font = [Drawing.Font]::new($form.Font, [Drawing.FontStyle]::Bold)
+    $dialog.Controls.Add($message)
+    $hint = New-UiLabel "전체 교체를 선택하면 기존 문장이 모두 사라집니다." 410
+    $hint.Location = [Drawing.Point]::new(16, 44)
+    $dialog.Controls.Add($hint)
+    $x = 76
+    foreach ($option in @('목록에 추가', '전체 교체', '취소')) {
+        $button = New-Object System.Windows.Forms.Button
+        $button.Text = $option
+        $button.Location = [Drawing.Point]::new($x, 94)
+        $button.Size = [Drawing.Size]::new(108, 34)
+        $dialog.Controls.Add($button)
+        $x += 120
+        switch ($option) {
+            '목록에 추가' { $button.DialogResult = 'Yes'; $dialog.AcceptButton = $button }
+            '전체 교체' { $button.DialogResult = 'No' }
+            '취소' { $button.DialogResult = 'Cancel'; $dialog.CancelButton = $button }
+        }
+    }
+    try {
+        switch ($dialog.ShowDialog($form)) {
+            'Yes' { return 'Append' }
+            'No' { return 'Replace' }
+            default { return 'Cancel' }
+        }
+    }
+    finally { $dialog.Dispose() }
+}
+
+function Import-TextEntries([string]$path) {
+    $entries = @(Read-TextEntries $path)
+    if (-not $entries.Count) { throw "가져올 문장이 없습니다." }
+    $currentCount = @(Get-EditorEntries).Count
+    $append = $false
+    if ($currentCount) {
+        $choice = Show-ImportChoice $currentCount $entries.Count
+        if ($choice -notin @('Append', 'Replace')) { return }
+        $append = $choice -eq 'Append'
+    }
+    Save-EditorRows
+    Reset-EditorFilter
+    Set-EditorEntries $entries -Append:$append
+    $status.Text = if ($append) { "문장 $($entries.Count)개를 추가했습니다." } else { "문장 $($entries.Count)개를 불러왔습니다." }
 }
 
 function Update-RowValidation {
+    if ($script:updatingRows) { return }
     $idRows = New-Object 'System.Collections.Generic.Dictionary[string,System.Collections.Generic.List[System.Int32]]' ([System.StringComparer]::OrdinalIgnoreCase)
     $reservedIds = @("CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9")
     $entryCount = 0
+    $errorRows = New-Object 'System.Collections.Generic.HashSet[int]'
     foreach ($row in $editor.Rows) {
         if ($row.IsNewRow) { continue }
+        $number = [string]($row.Index + 1)
+        if ($row.HeaderCell.Value -ne $number) { $row.HeaderCell.Value = $number }
         $row.DefaultCellStyle.BackColor = [System.Drawing.Color]::White
         foreach ($cell in $row.Cells) {
             $cell.Style.BackColor = [System.Drawing.Color]::White
             $cell.ToolTipText = ""
         }
         $id = if ($null -eq $row.Cells["Id"].Value) { "" } else { ([string]$row.Cells["Id"].Value).Trim() }
-        $text = if ($null -eq $row.Cells["Text"].Value) { "" } else { ([string]$row.Cells["Text"].Value).Trim() }
+        $text = (Expand-TextLineBreaks ([string]$row.Cells["Text"].Value)).Trim()
         if (-not $id -and -not $text) { continue }
         $entryCount++
         if (-not $id) {
@@ -567,45 +675,25 @@ function Update-RowValidation {
             $row.Cells["Text"].Style.BackColor = [System.Drawing.Color]::MistyRose
             $row.Cells["Text"].ToolTipText = "문장이 비어 있습니다."
         }
+        if ($row.Cells["Id"].ToolTipText -or -not $text) { [void]$errorRows.Add($row.Index) }
     }
     foreach ($pair in $idRows.GetEnumerator()) {
         if ($pair.Value.Count -lt 2) { continue }
         foreach ($rowIndex in $pair.Value) {
+            [void]$errorRows.Add($rowIndex)
             $editor.Rows[$rowIndex].Cells["Id"].Style.BackColor = [System.Drawing.Color]::LightSalmon
             $editor.Rows[$rowIndex].Cells["Id"].ToolTipText = "중복 ID(대소문자 구분 없음): $($pair.Key)"
         }
     }
+    $script:invalidRows = $errorRows
+    if ($script:filterActive) { $filterTimer.Start() }
+    $editorTitle.Text = "문장 $($entryCount)개"
+    $errorCountLabel.Text = "오류 $($errorRows.Count)행"
+    $errorCountLabel.ForeColor = if ($errorRows.Count) { [Drawing.Color]::Firebrick } else { [Drawing.Color]::DarkSlateGray }
     return $entryCount
 }
 
-function Find-NextEditorRow {
-    $query = $searchBox.Text.Trim()
-    if (-not $query) {
-        $status.Text = "검색할 ID 또는 문장 일부를 입력하세요."
-        return
-    }
-    $rows = @($editor.Rows | Where-Object { -not $_.IsNewRow })
-    if ($rows.Count -eq 0) { return }
-    $startIndex = 0
-    if ($editor.CurrentRow -and -not $editor.CurrentRow.IsNewRow) {
-        $startIndex = ($editor.CurrentRow.Index + 1) % $rows.Count
-    }
-    for ($offset = 0; $offset -lt $rows.Count; $offset++) {
-        $row = $rows[($startIndex + $offset) % $rows.Count]
-        $id = [string]$row.Cells["Id"].Value
-        $text = [string]$row.Cells["Text"].Value
-        if ($id.IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -or
-            $text.IndexOf($query, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
-            $editor.ClearSelection()
-            $row.Selected = $true
-            $editor.CurrentCell = $row.Cells["Id"]
-            $editor.FirstDisplayedScrollingRowIndex = $row.Index
-            $status.Text = "검색 결과: $($row.Index + 1)행"
-            return
-        }
-    }
-    $status.Text = "'$query' 검색 결과가 없습니다."
-}
+. (Join-Path $scriptDir "editor_actions.ps1")
 
 function Get-CurrentState {
     return [ordered]@{
@@ -678,7 +766,7 @@ function Apply-State($state) {
     if ($state.max_atlas_height -and $maxAtlasHeight.Items.Contains([string]$state.max_atlas_height)) {
         $maxAtlasHeight.SelectedItem = [string]$state.max_atlas_height
     }
-    if ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{8}$')) {
+    if ($state.text_color -and ([string]$state.text_color -match '^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$')) {
         $colorBox.Text = ([string]$state.text_color).ToUpperInvariant()
     }
     if ($null -ne $state.power_of_two_height) { $powerOfTwo.Checked = [bool]$state.power_of_two_height }
@@ -699,7 +787,9 @@ function Apply-State($state) {
         default { $verticalAlignment.SelectedIndex = 1 }
     }
     Update-SpriteSizeControls
-    if ($state.preview_background -eq "green") { $script:previewBackground = "green" } else { $script:previewBackground = "checker" }
+    $script:previewBackground = if ($state.preview_background -match '^(gray|checker|green|black|white|#[0-9a-f]{6})$') {
+        [string]$state.preview_background
+    } else { 'gray' }
     if (-not [string]::IsNullOrWhiteSpace([string]$state.help_topic)) { $script:helpTopic = [string]$state.help_topic }
     if ($state.help_window_width) { $script:helpWindowWidth = [Math]::Max(700, [int]$state.help_window_width) }
     if ($state.help_window_height) { $script:helpWindowHeight = [Math]::Max(450, [int]$state.help_window_height) }
@@ -707,7 +797,7 @@ function Apply-State($state) {
         $scaleName = ([double]$state.render_scale).ToString("0.#", [System.Globalization.CultureInfo]::InvariantCulture) + "x"
         if ($renderScale.Items.Contains($scaleName)) { $renderScale.SelectedItem = $scaleName }
     }
-    if ($null -ne $state.source) { Set-EditorSource ([string]$state.source) }
+    if ($null -ne $state.source) { Set-EditorEntries @(ConvertFrom-EditorSource ([string]$state.source)) }
 
     if ($state.window_width -and $state.window_height) {
         $savedWidth = [Math]::Max($form.MinimumSize.Width, [int]$state.window_width)
@@ -717,17 +807,19 @@ function Apply-State($state) {
     return $missingFont
 }
 
-function Write-StateFile([string]$path) {
-    Get-CurrentState | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8
+function Write-StateFile([string]$path, $state = (Get-CurrentState)) {
+    $state | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $path -Encoding UTF8 -ErrorAction Stop
 }
 
 function Read-StateFile([string]$path) {
-    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 | ConvertFrom-Json)
+    return (Get-Content -LiteralPath $path -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop)
 }
 
 function Save-UserSettings {
     try {
-        Write-StateFile $settingsPath
+        $state = Get-CurrentState
+        $state.settings_collapsed = ($root.RowStyles[1].Height -eq 0)
+        Write-StateFile $settingsPath $state
         $script:lastSettingsSaveError = $null
     } catch {
         $reason = $_.Exception.Message
@@ -746,7 +838,10 @@ function Save-UserSettings {
 function Load-UserSettings {
     if (-not (Test-Path -LiteralPath $settingsPath)) { return }
     try {
-        $missingFont = Apply-State (Read-StateFile $settingsPath)
+        $state = Read-StateFile $settingsPath
+        $missingFont = Apply-State $state
+        Set-SettingsCollapsed ([bool]$state.settings_collapsed)
+        $projectLabel.Text = "이전 작업"
         if ($missingFont) {
             $status.Text = "이전 폰트 '$missingFont'가 없어 기본 폰트를 선택했습니다."
         } else {
@@ -789,17 +884,6 @@ function Get-ExportConfig([string]$targetOutput) {
     }
 }
 
-function Invoke-AtlasCli($config) {
-    $configPath = Join-Path ([IO.Path]::GetTempPath()) ("text-exporter-" + [guid]::NewGuid().ToString() + ".json")
-    try {
-        $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
-        $rawResult = & python (Join-Path $scriptDir "atlas_cli.py") --config $configPath 2>&1
-        if ($LASTEXITCODE -ne 0) { throw ($rawResult -join "`r`n") }
-        return (($rawResult -join "`n") | ConvertFrom-Json)
-    } finally {
-        if (Test-Path -LiteralPath $configPath) { Remove-Item -LiteralPath $configPath -Force }
-    }
-}
 
 function Format-Diagnostics($items) {
     $lines = @($items) | Where-Object { $_ }
@@ -928,7 +1012,7 @@ function Show-ExportResult($result, [string]$outputDirectory, [int]$pageCount) {
     $summary = New-Object System.Windows.Forms.Label
     $summary.Location = New-Object System.Drawing.Point(18, 15)
     $summary.Size = New-Object System.Drawing.Size(505, 45)
-    $summary.Text = "PNG와 JSON 생성이 완료되었습니다.`r`n아틀라스 $pageCount페이지  |  $outputDirectory"
+    $summary.Text = "PNG와 JSON 생성이 완료되었습니다.`r`n아틀라스 $($pageCount)페이지  |  $outputDirectory"
     $resultForm.Controls.Add($summary)
 
     $pageCombo = New-Object System.Windows.Forms.ComboBox
@@ -977,139 +1061,7 @@ function Show-ExportResult($result, [string]$outputDirectory, [int]$pageCount) {
     $resultForm.Dispose()
 }
 
-function New-PreviewComposite([string]$imagePath, [string]$backgroundMode = "checker") {
-    $sourceImage = [System.Drawing.Image]::FromFile($imagePath)
-    $composite = New-Object System.Drawing.Bitmap($sourceImage.Width, $sourceImage.Height, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-    $graphics = [System.Drawing.Graphics]::FromImage($composite)
-    $tile = $null
-    $tileGraphics = $null
-    $lightBrush = $null
-    $darkBrush = $null
-    $textureBrush = $null
-    if ($backgroundMode -eq "green") {
-        $graphics.Clear([System.Drawing.Color]::FromArgb(0, 177, 64))
-    } else {
-        $tile = New-Object System.Drawing.Bitmap(32, 32)
-        $tileGraphics = [System.Drawing.Graphics]::FromImage($tile)
-        $lightBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-        $darkBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::Black)
-        $tileGraphics.FillRectangle($lightBrush, 0, 0, 32, 32)
-        $tileGraphics.FillRectangle($darkBrush, 0, 0, 16, 16)
-        $tileGraphics.FillRectangle($darkBrush, 16, 16, 16, 16)
-        $textureBrush = New-Object System.Drawing.TextureBrush($tile)
-        $graphics.FillRectangle($textureBrush, 0, 0, $composite.Width, $composite.Height)
-    }
-    $graphics.DrawImageUnscaled($sourceImage, 0, 0)
-    $sourceImage.Dispose()
-    $graphics.Dispose()
-    if ($textureBrush) { $textureBrush.Dispose() }
-    if ($tileGraphics) { $tileGraphics.Dispose() }
-    if ($lightBrush) { $lightBrush.Dispose() }
-    if ($darkBrush) { $darkBrush.Dispose() }
-    if ($tile) { $tile.Dispose() }
-    return $composite
-}
-
-function Show-AtlasPreview($result) {
-    $atlasPaths = @($result.atlases)
-    if ($atlasPaths.Count -eq 0) { $atlasPaths = @([string]$result.atlas) }
-
-    $previewForm = New-Object System.Windows.Forms.Form
-    $previewForm.Text = "아틀라스 미리보기"
-    $previewForm.StartPosition = "CenterParent"
-    $previewForm.Size = New-Object System.Drawing.Size(1000, 720)
-    $previewForm.MinimumSize = New-Object System.Drawing.Size(800, 480)
-    $previewForm.Font = New-Object System.Drawing.Font("Malgun Gothic", 9)
-
-    $summary = New-Object System.Windows.Forms.Label
-    $summary.Location = New-Object System.Drawing.Point(12, 10)
-    $summary.Size = New-Object System.Drawing.Size(440, 25)
-    $summary.Anchor = "Top,Left,Right"
-    $summary.Text = "문장 $($result.entry_count)개  |  아틀라스 $($result.page_count)페이지"
-    $previewForm.Controls.Add($summary)
-
-    $backgroundLabel = New-Object System.Windows.Forms.Label
-    $backgroundLabel.Text = "배경"
-    $backgroundLabel.Location = New-Object System.Drawing.Point(465, 9)
-    $backgroundLabel.Size = New-Object System.Drawing.Size(42, 25)
-    $backgroundLabel.TextAlign = "MiddleLeft"
-    $backgroundLabel.Anchor = "Top,Right"
-    $previewForm.Controls.Add($backgroundLabel)
-
-    $backgroundCombo = New-Object System.Windows.Forms.ComboBox
-    $backgroundCombo.Location = New-Object System.Drawing.Point(510, 8)
-    $backgroundCombo.Size = New-Object System.Drawing.Size(180, 25)
-    $backgroundCombo.Anchor = "Top,Right"
-    $backgroundCombo.DropDownStyle = "DropDownList"
-    [void]$backgroundCombo.Items.AddRange(@("흰색/검은색 체크무늬", "초록 바탕"))
-    $previewForm.Controls.Add($backgroundCombo)
-
-    $pageCombo = New-Object System.Windows.Forms.ComboBox
-    $pageCombo.Location = New-Object System.Drawing.Point(700, 8)
-    $pageCombo.Size = New-Object System.Drawing.Size(262, 25)
-    $pageCombo.Anchor = "Top,Right"
-    $pageCombo.DropDownStyle = "DropDownList"
-    for ($index = 0; $index -lt $atlasPaths.Count; $index++) {
-        [void]$pageCombo.Items.Add("페이지 $index - " + [IO.Path]::GetFileName([string]$atlasPaths[$index]))
-    }
-    $previewForm.Controls.Add($pageCombo)
-
-    $warningBox = New-Object System.Windows.Forms.TextBox
-    $warningBox.Location = New-Object System.Drawing.Point(12, 40)
-    $warningBox.Size = New-Object System.Drawing.Size(950, 70)
-    $warningBox.Multiline = $true
-    $warningBox.ReadOnly = $true
-    $warningBox.ScrollBars = "Vertical"
-    $warningBox.Anchor = "Top,Left,Right"
-    $warningText = Format-Diagnostics $result.warnings
-    $warningBox.Text = if ($warningText) { "경고:`r`n$warningText" } else { "검사 결과: 오류나 경고가 없습니다." }
-    $previewForm.Controls.Add($warningBox)
-
-    $scrollPanel = New-Object System.Windows.Forms.Panel
-    $scrollPanel.Location = New-Object System.Drawing.Point(12, 120)
-    $scrollPanel.Size = New-Object System.Drawing.Size(950, 545)
-    $scrollPanel.Anchor = "Top,Bottom,Left,Right"
-    $scrollPanel.AutoScroll = $true
-    $scrollPanel.BorderStyle = "FixedSingle"
-    $previewForm.Controls.Add($scrollPanel)
-
-    $picture = New-Object System.Windows.Forms.PictureBox
-    $picture.Location = New-Object System.Drawing.Point(0, 0)
-    $picture.SizeMode = "Normal"
-    $scrollPanel.Controls.Add($picture)
-
-    $updatePreview = {
-        if ($pageCombo.SelectedIndex -lt 0) { return }
-        if ($picture.Image) {
-            $oldImage = $picture.Image
-            $picture.Image = $null
-            $oldImage.Dispose()
-        }
-        $backgroundMode = if ($backgroundCombo.SelectedIndex -eq 1) { "green" } else { "checker" }
-        $script:previewBackground = $backgroundMode
-        $pageImage = New-PreviewComposite ([string]$atlasPaths[$pageCombo.SelectedIndex]) $backgroundMode
-        $picture.Image = $pageImage
-        $picture.Size = New-Object System.Drawing.Size($pageImage.Width, $pageImage.Height)
-        $currentPage = $pageCombo.SelectedIndex + 1
-        $summary.Text = (
-            "문장 $($result.entry_count)개  |  페이지 $currentPage/$($atlasPaths.Count)" +
-            "  |  크기 $($pageImage.Width) × $($pageImage.Height)px"
-        )
-        $scrollPanel.AutoScrollPosition = New-Object System.Drawing.Point(0, 0)
-    }
-    $pageCombo.Add_SelectedIndexChanged($updatePreview)
-    $backgroundCombo.Add_SelectedIndexChanged($updatePreview)
-    $backgroundCombo.SelectedIndex = if ($script:previewBackground -eq "green") { 1 } else { 0 }
-    $pageCombo.SelectedIndex = 0
-
-    [void]$previewForm.ShowDialog($form)
-    if ($picture.Image) {
-        $oldImage = $picture.Image
-        $picture.Image = $null
-        $oldImage.Dispose()
-    }
-    $previewForm.Dispose()
-}
+. (Join-Path $scriptDir "atlas_preview.ps1")
 
 $addFontButton.Add_Click({
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
@@ -1184,19 +1136,64 @@ $alphaMode.Add_SelectedIndexChanged({
     $colorBleed.Enabled = ($alphaMode.SelectedIndex -eq 0)
 })
 
-$colorButton.Add_Click({
-    $dialog = New-Object System.Windows.Forms.ColorDialog
-    if ($dialog.ShowDialog() -eq "OK") {
-        $colorBox.Text = "#{0:X2}{1:X2}{2:X2}FF" -f $dialog.Color.R, $dialog.Color.G, $dialog.Color.B
+function Update-ColorSample {
+    if ($colorBox.Text -match '^#([0-9a-f]{6})([0-9a-f]{2})?$') {
+        $rgb = [Drawing.ColorTranslator]::FromHtml('#' + $Matches[1])
+        $alpha = if ($Matches[2]) { [Convert]::ToInt32($Matches[2], 16) } else { 255 }
+        $colorButton.Tag = [Drawing.Color]::FromArgb($alpha, $rgb)
+        $opacity.Enabled = $true
+        $opacity.Value = $alpha
+        $colorBox.BackColor = [Drawing.Color]::White
+    } else {
+        $colorButton.Tag = $null
+        $opacity.Enabled = $false
+        $colorBox.BackColor = [Drawing.Color]::MistyRose
+    }
+    $colorButton.Invalidate()
+}
+$colorBox.Add_TextChanged({ Update-ColorSample })
+$opacity.Add_ValueChanged({
+    if ($colorButton.Tag -and $opacity.Value -ne $colorButton.Tag.A) {
+        $colorBox.Text = $colorBox.Text.Substring(0, 7) + ('{0:X2}' -f [int]$opacity.Value)
     }
 })
+$colorButton.Add_Paint({
+    param($sender, $e)
+    $x = $sender.ClientSize.Width - 30
+    $y = [int](($sender.ClientSize.Height - 20) / 2)
+    $g = $e.Graphics
+    $g.FillRectangle([Drawing.Brushes]::White, $x, $y, 20, 20)
+    if ($sender.Tag) {
+        $g.FillRectangle([Drawing.Brushes]::Silver, $x, $y, 10, 10)
+        $g.FillRectangle([Drawing.Brushes]::Silver, ($x + 10), ($y + 10), 10, 10)
+        $brush = [Drawing.SolidBrush]::new($sender.Tag)
+        try { $g.FillRectangle($brush, $x, $y, 20, 20) }
+        finally { $brush.Dispose() }
+    } else {
+        $g.DrawLine([Drawing.Pens]::Firebrick, $x, ($y + 20), ($x + 20), $y)
+    }
+    $g.DrawRectangle([Drawing.Pens]::SlateGray, $x, $y, 20, 20)
+})
+$colorButton.Add_Click({
+    $dialog = New-Object System.Windows.Forms.ColorDialog
+    try {
+        if ($colorButton.Tag) { $dialog.Color = [Drawing.Color]::FromArgb(255, $colorButton.Tag) }
+        if ($dialog.ShowDialog($form) -eq "OK") {
+            $colorBox.Text = "#{0:X2}{1:X2}{2:X2}{3:X2}" -f $dialog.Color.R, $dialog.Color.G, $dialog.Color.B, [int]$opacity.Value
+        }
+    } finally { $dialog.Dispose() }
+})
+Update-ColorSample
 
 $helpButton.Add_Click({
     Show-HelpWindow
     Save-UserSettings
 })
 
-$editor.Add_CellValueChanged({ [void](Update-RowValidation) })
+$editor.Add_CellValueChanged({
+    param($sender, $eventArgs)
+    if ($eventArgs.ColumnIndex -ge 0) { [void](Update-RowValidation) }
+})
 $editor.Add_RowsAdded({ [void](Update-RowValidation) })
 $editor.Add_RowsRemoved({ [void](Update-RowValidation) })
 $editor.Add_DataError({ param($sender, $eventArgs) $eventArgs.ThrowException = $false })
@@ -1220,6 +1217,8 @@ $editor.Add_EditingControlShowing({
 })
 
 $addRowButton.Add_Click({
+    Save-EditorRows
+    Reset-EditorFilter
     $rowIndex = $editor.Rows.Add("", "")
     $editor.ClearSelection()
     $editor.CurrentCell = $editor.Rows[$rowIndex].Cells["Id"]
@@ -1227,28 +1226,32 @@ $addRowButton.Add_Click({
     $editor.BeginEdit($true)
 })
 
+function Confirm-RowDeletion([int]$count) {
+    $choice = [System.Windows.Forms.MessageBox]::Show(
+        $form, "선택한 $($count)개 문장을 삭제할까요?",
+        "문장 삭제", "YesNo", "Warning", "Button2"
+    )
+    return $choice -eq "Yes"
+}
+
 $deleteRowButton.Add_Click({
-    $selectedRows = @($editor.SelectedRows | Where-Object { -not $_.IsNewRow } | Sort-Object Index -Descending)
+    $selectedRows = @($editor.SelectedRows | Where-Object { $_.Visible -and -not $_.IsNewRow } | Sort-Object Index -Descending)
     if ($selectedRows.Count -eq 0) {
         $status.Text = "삭제할 행을 선택하세요."
         return
     }
-    $choice = [System.Windows.Forms.MessageBox]::Show(
-        "선택한 $($selectedRows.Count)개 문장을 삭제할까요?",
-        "문장 삭제", "YesNo", "Warning"
-    )
-    if ($choice -ne "Yes") { return }
-    foreach ($row in $selectedRows) { $editor.Rows.RemoveAt($row.Index) }
-    [void](Update-RowValidation)
+    if (-not (Confirm-RowDeletion $selectedRows.Count)) { return }
+    Save-EditorRows
+    Invoke-EditorBatch {
+        foreach ($row in $selectedRows) { $editor.Rows.RemoveAt($row.Index) }
+    }
     $status.Text = "$($selectedRows.Count)개 문장을 삭제했습니다."
 })
-
-$searchButton.Add_Click({ Find-NextEditorRow })
-$searchBox.Add_KeyDown({
+$editor.Add_KeyDown({
     param($sender, $eventArgs)
-    if ($eventArgs.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
-        Find-NextEditorRow
+    if ($eventArgs.KeyCode -eq 'Delete' -and -not $editor.IsCurrentCellInEditMode) {
         $eventArgs.SuppressKeyPress = $true
+        $deleteRowButton.PerformClick()
     }
 })
 
@@ -1295,11 +1298,49 @@ $saveProjectButton.Add_Click({
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
         Write-StateFile $dialog.FileName
+        $projectLabel.Text = [IO.Path]::GetFileName($dialog.FileName)
         $status.Text = "프로젝트 저장됨: " + [IO.Path]::GetFileName($dialog.FileName)
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "프로젝트 저장 실패", "OK", "Error") | Out-Null
     }
 })
+
+function Confirm-ProjectReplacement {
+    $choice = [System.Windows.Forms.MessageBox]::Show(
+        $form, "현재 문장과 설정을 선택한 프로젝트로 교체할까요?`r`n저장하지 않은 변경 사항은 사라집니다.",
+        "프로젝트 열기", "YesNo", "Warning", "Button2"
+    )
+    return $choice -eq "Yes"
+}
+
+function Open-EditorProject([string]$path) {
+    $state = Read-StateFile $path
+    if ($state.source -isnot [string] -or ($state.format -and $state.format -ne 'DX12TextAtlasProject')) {
+        throw "텍스트 아틀라스 프로젝트 파일을 선택하세요. 문장 목록은 '가져오기'를 사용하세요."
+    }
+    if (-not (Confirm-ProjectReplacement)) { return }
+    Reset-EditorFilter
+    $previousState = Get-CurrentState
+    $previousRows = @(Get-EditorRowsSnapshot)
+    try { $missingFont = Apply-State $state }
+    catch {
+        $previousState.source = $null
+        [void](Apply-State $previousState)
+        Set-EditorEntries $previousRows
+        throw
+    }
+    $script:undoHistory.Clear()
+    $undoButton.Enabled = $false
+    $projectLabel.Text = [IO.Path]::GetFileName($path)
+    $status.Text = "프로젝트를 불러왔습니다: " + $projectLabel.Text
+    if ($missingFont) {
+        [System.Windows.Forms.MessageBox]::Show(
+            "프로젝트의 폰트 '$missingFont'가 등록되어 있지 않아 현재 기본 폰트를 사용합니다.",
+            "폰트 없음", "OK", "Warning"
+        ) | Out-Null
+    }
+    Save-UserSettings
+}
 
 $loadProjectButton.Add_Click({
     $dialog = New-Object System.Windows.Forms.OpenFileDialog
@@ -1308,15 +1349,7 @@ $loadProjectButton.Add_Click({
     $dialog.InitialDirectory = $scriptDir
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
-        $missingFont = Apply-State (Read-StateFile $dialog.FileName)
-        $status.Text = "프로젝트를 불러왔습니다: " + [IO.Path]::GetFileName($dialog.FileName)
-        if ($missingFont) {
-            [System.Windows.Forms.MessageBox]::Show(
-                "프로젝트의 폰트 '$missingFont'가 등록되어 있지 않아 현재 기본 폰트를 사용합니다.",
-                "폰트 없음", "OK", "Warning"
-            ) | Out-Null
-        }
-        Save-UserSettings
+        Open-EditorProject $dialog.FileName
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "프로젝트 열기 실패", "OK", "Error") | Out-Null
     }
@@ -1327,84 +1360,20 @@ $loadButton.Add_Click({
     $dialog.Filter = "텍스트/JSON (*.txt;*.json)|*.txt;*.json|모든 파일 (*.*)|*.*"
     if ($dialog.ShowDialog() -ne "OK") { return }
     try {
-        if ([IO.Path]::GetExtension($dialog.FileName).ToLowerInvariant() -eq ".json") {
-            $data = Get-Content -LiteralPath $dialog.FileName -Raw -Encoding UTF8 | ConvertFrom-Json
-            $entries = New-Object System.Collections.Generic.List[object]
-            if ($data -is [System.Array]) {
-                foreach ($item in $data) {
-                    $entries.Add([PSCustomObject]@{ id = [string]$item.id; text = (Expand-TextLineBreaks ([string]$item.text)) })
-                }
-            } else {
-                foreach ($property in $data.PSObject.Properties) {
-                    $entries.Add([PSCustomObject]@{ id = [string]$property.Name; text = (Expand-TextLineBreaks ([string]$property.Value)) })
-                }
-            }
-            Set-EditorEntries $entries
-        } else {
-            Set-EditorSource (Get-Content -LiteralPath $dialog.FileName -Raw -Encoding UTF8)
-        }
-        $status.Text = "문장 파일을 불러왔습니다."
+        Import-TextEntries $dialog.FileName
     } catch {
         [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "불러오기 실패", "OK", "Error") | Out-Null
     }
 })
 
-$previewButton.Add_Click({
-    $previewDir = Join-Path ([IO.Path]::GetTempPath()) ("text-exporter-preview-" + [guid]::NewGuid().ToString())
-    try {
-        $config = Get-ExportConfig $previewDir
-        $config.action = "preview"
-        $result = Invoke-AtlasCli $config
-        $errors = Format-Diagnostics $result.errors
-        if ($errors) {
-            $status.Text = "검사 실패: 입력 내용을 확인하세요."
-            [System.Windows.Forms.MessageBox]::Show($errors, "검사 오류", "OK", "Error") | Out-Null
-            return
-        }
-        $status.Text = "검사 완료: 문장 $($result.entry_count)개, 아틀라스 $($result.page_count)페이지"
-        Save-UserSettings
-        Show-AtlasPreview $result
-        Save-UserSettings
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "미리보기 실패", "OK", "Error") | Out-Null
-    } finally {
-        if (Test-Path -LiteralPath $previewDir) { Remove-Item -LiteralPath $previewDir -Recurse -Force }
-    }
-})
-
-$generateButton.Add_Click({
-    try {
-        $config = Get-ExportConfig $outputBox.Text
-        $config.action = "validate"
-        $inspection = Invoke-AtlasCli $config
-        $errors = Format-Diagnostics $inspection.errors
-        if ($errors) {
-            $status.Text = "생성 중단: 입력 오류가 있습니다."
-            [System.Windows.Forms.MessageBox]::Show($errors, "생성 전 검사 오류", "OK", "Error") | Out-Null
-            return
-        }
-        $warnings = Format-Diagnostics $inspection.warnings
-        if ($warnings) {
-            $choice = [System.Windows.Forms.MessageBox]::Show(
-                "$warnings`r`n`r`n경고가 있지만 계속 생성할까요?",
-                "생성 전 검사 경고", "YesNo", "Warning"
-            )
-            if ($choice -ne "Yes") { return }
-        }
-        $config.Remove("action")
-        $result = Invoke-AtlasCli $config
-        $status.Text = "완료: 아틀라스 $($inspection.page_count)페이지, atlas.json"
-        Save-UserSettings
-        Show-ExportResult $result $outputBox.Text ([int]$inspection.page_count)
-    } catch {
-        [System.Windows.Forms.MessageBox]::Show($_.Exception.Message, "생성 실패", "OK", "Error") | Out-Null
-    }
-})
+. (Join-Path $scriptDir "atlas_tasks.ps1")
 
 $spriteSizeMode.Add_SelectedIndexChanged({ Update-SpriteSizeControls })
 Update-SpriteSizeControls
 Refresh-Fonts
-$form.Add_FormClosing({ Save-UserSettings })
-Load-UserSettings
 [void](Update-RowValidation)
-[void]$form.ShowDialog()
+if ($MyInvocation.InvocationName -ne '.') {
+    $form.Add_FormClosing({ param($sender, $e) if (-not $e.Cancel) { Save-UserSettings } })
+    Load-UserSettings
+    [void]$form.ShowDialog()
+}

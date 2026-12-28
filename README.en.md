@@ -33,7 +33,11 @@ powershell -ExecutionPolicy Bypass -File .\TextExporter.ps1
 - Use the central table to search, edit, import, and export entries.
 - Set the output folder at the bottom, then preview or generate the atlas.
 
-The editor expands when the window is resized. Project open/save controls and help are at the top.
+Use **Collapse settings (설정 접기)** to make more room for the table. **Expand settings (설정 펼치기)** restores the selected tab. The app remembers this preference locally.
+
+The **Text color (글자색)** swatch shows transparency against a checkerboard. The `#RRGGBBAA` field and **Alpha (알파)** control stay in sync. Alpha ranges from 0 (transparent) to 255 (opaque). Picking a new RGB color preserves alpha.
+
+The footer shows the current stage and elapsed time during preview and generation. Editing, starting a second job and closing the window are disabled until the job finishes.
 
 ## Fonts
 
@@ -62,13 +66,31 @@ Keep `menu_start` unchanged when editing or translating its text. IDs may contai
 
 The table supports adding rows, deleting multiple selected rows, and searching IDs or text. Duplicate IDs are highlighted in orange; empty or invalid values are highlighted in light red.
 
+### Search and undo
+
+Type part of an ID or entry to filter the table. Click **오류 N행** to show rows with input errors. Both filters can be used together. Click **×** to clear them. **Saving, exporting, previewing and generating include hidden rows.**
+
+**Duplicate (복제)** adds copies below the selection with unique IDs ending in `_copy` or a numbered variation. **Undo (실행 취소)** keeps up to 30 cell edits, additions, duplications, deletions and imports. Opening a project or exiting the app clears the history.
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+S / Ctrl+O | Save / open project |
+| Ctrl+F | Focus search |
+| Enter / Shift+Enter / Esc in search | Next match / previous match / clear filters |
+| Ctrl+D | Duplicate selected rows |
+| Ctrl+Z | Undo an editor action, or undo typing in the active field |
+| F5 | Preview and validate |
+| Ctrl+Enter | Generate PNG and JSON |
+
 ### Import and export
 
 - TXT: one `ID=text` entry per line.
 - JSON object: `{"menu_start": "Start Game"}`.
 - JSON array: `[{"id": "menu_start", "text": "Start Game"}]`.
 
-Import TXT/JSON into the table or export the current table in either format.
+Choose **Import (가져오기)** and select a TXT or JSON file. If the table already contains entries, choose **Append (목록에 추가)**, **Replace all (전체 교체)**, or **Cancel (취소)**. Duplicates stay in the table for correction. Use **Export (내보내기)** to save the table as TXT or JSON.
+
+The toolbar counts nonblank entries and rows with input errors. A row with several errors counts once. Both the Delete key and the delete button ask for confirmation before removing selected rows.
 
 ### Multiline text
 
@@ -124,7 +146,18 @@ Entries that exceed the **Maximum page height (페이지 최대 높이)** are sp
 - Dimensions exceeding the D3D12 maximum 2D texture size.
 - Unreadable fonts and invalid colors.
 
-After validation, the app opens a page-by-page preview at actual size. The current page number and `width × height` in pixels update when switching pages. Transparency can be viewed against a **black-and-white checkerboard** or a **green background**. Preview backgrounds are not included in exported PNGs. Generating PNG + JSON directly runs the same validation.
+The preview opens in **Fit to window (화면 맞춤)** mode. The header shows the filename, actual page dimensions, and page and total entry counts. Page 1 corresponds to `atlas_0.png` and JSON `texture_index` 0.
+
+| Control | Action |
+| --- | --- |
+| Mouse wheel, − / +, zoom list | Zoom from 5% to 800% in manual mode. |
+| 100% / 맞춤 | Switch between actual pixels and fit to window. |
+| Drag | Pan the image. |
+| UV 경계 / 패딩 | Show sprite bounds in cyan and scaled padding in orange. |
+| Hover / click | Inspect the ID, text, pixel position, dimensions and UV coordinates. Click to pin the details and click again to release. |
+| 배경 / 색 선택 | Check transparency against a gray or black-and-white checkerboard, black, white, green or a custom color. |
+
+Backgrounds and guides only appear in the preview. Click **PNG + JSON 생성** or press Ctrl+Enter to generate all pages. The preview closes and the app runs the same validation and warning checks as the main window before writing to the selected output folder. **Close (닫기)** or Esc returns without generating files.
 
 ## Rendering quality
 
@@ -189,7 +222,7 @@ When the window closes normally, options, text entries, the output path, window 
 
 The repository does not include personal settings. A fresh checkout starts with defaults defined in the code: Noto Sans KR, font size 36, atlas width 1024, padding 6, render scale 1×, Straight Alpha, and three sample entries. The default output directory is `output` inside the application folder; no personal absolute path is included in the distributed settings.
 
-Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. Personal project files are also ignored by Git.
+Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatlas.json`, and **Open Project (프로젝트 열기)** to restore it. The app asks before replacing the current entries and settings. Personal project files are also ignored by Git.
 
 **Help (? 도움말)** displays frequently used topics. **Open README (README 열기)** opens the Korean README. Help text is maintained separately in `help_topics.json`.
 
@@ -198,6 +231,13 @@ Use **Save Project (프로젝트 저장)** to save a task's state as `*.textatla
 ```text
 TextExporter.ps1      Windows GUI
 ui_layout.ps1         GUI layout
+editor_actions.ps1    Undo, duplication, filters and shortcuts
+atlas_tasks.ps1       Asynchronous validation, preview and generation
+atlas_preview.ps1     Preview window and sprite details
+PreviewCanvas.cs      Zoom, coordinates and overlays
+test_editor.ps1       Editor and import tests
+test_atlas_tasks.ps1  Python CLI integration tests
+test_preview.ps1      Preview rendering and interaction tests
 atlas_generator.py    Validation, packing, and image generation
 atlas_cli.py          CLI called by the GUI
 help_topics.json      GUI help topics

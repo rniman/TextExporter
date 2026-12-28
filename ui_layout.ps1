@@ -44,7 +44,8 @@ $root.Dock = 'Fill'
 $root.Padding = New-Object System.Windows.Forms.Padding(20, 12, 20, 12)
 $root.ColumnCount = 1
 $root.RowCount = 4
-foreach ($height in @(68, 208, 0, 108)) {
+$settingsHeight = 208
+foreach ($height in @(48, $settingsHeight, 0, 96)) {
     $style = New-Object System.Windows.Forms.RowStyle
     if ($height -eq 0) { $style.SizeType = 'Percent'; $style.Height = 100 }
     else { $style.SizeType = 'Absolute'; $style.Height = $height }
@@ -54,19 +55,21 @@ $form.Controls.Add($root)
 
 $header = New-Object System.Windows.Forms.Panel
 $header.Dock = 'Fill'
-$title = New-UiLabel 'Text Atlas Exporter' 400
-$title.Font = New-Object System.Drawing.Font('Segoe UI', 19, [System.Drawing.FontStyle]::Bold)
+$title = New-UiLabel 'Text Atlas Exporter' 232
+$title.Font = New-Object System.Drawing.Font('Segoe UI', 17, [System.Drawing.FontStyle]::Bold)
 $title.Height = 36
 $header.Controls.Add($title)
-$subtitle = New-UiLabel '문장을 편집하고, 게임에 사용할 PNG 텍스처와 UV 데이터를 만드세요.' 600
-$subtitle.Top = 36
-$subtitle.Height = 24
-$subtitle.ForeColor = [System.Drawing.Color]::SlateGray
-$header.Controls.Add($subtitle)
+$projectLabel = New-UiLabel '새 프로젝트' 170
+$projectLabel.Left = 238
+$projectLabel.Top = 3
+$projectLabel.AutoEllipsis = $true
+$projectLabel.ForeColor = [System.Drawing.ColorTranslator]::FromHtml('#52627B')
+$header.Controls.Add($projectLabel)
 $headerActions = New-Object System.Windows.Forms.FlowLayoutPanel
 $headerActions.Dock = 'Right'
-$headerActions.Width = 340
-$headerActions.Padding = New-Object System.Windows.Forms.Padding(0, 10, 0, 0)
+$headerActions.Width = 448
+$headerActions.WrapContents = $false
+Add-UiControl $headerActions $settingsButton 98
 Add-UiControl $headerActions $loadProjectButton 112
 Add-UiControl $headerActions $saveProjectButton 112
 Add-UiControl $headerActions $helpButton 86
@@ -93,11 +96,21 @@ Add-UiControl $row $addFontButton 70
 Add-UiControl $row $deleteFontButton 70
 Add-UiControl $row $openFontsButton 100
 $row = New-UiRow $textTab
-Add-UiField $row '크기 (px)' $fontSize 80
-Add-UiControl $row $colorButton 80
-Add-UiControl $row $colorBox 110
-Add-UiField $row '문장 정렬' $textAlignment 130
-Add-UiField $row '줄 간격 (px)' $lineSpacing 70
+Add-UiField $row '크기 (px)' $fontSize 66
+$colorButton.TextAlign = 'MiddleLeft'
+Add-UiControl $row $colorButton 88
+Add-UiControl $row $colorBox 96
+$opacity = New-Object System.Windows.Forms.NumericUpDown
+$opacity.Maximum = 255
+$opacity.Value = 255
+$opacity.AccessibleName = '글자 불투명도'
+$toolTip.SetToolTip($opacity, '불투명도는 0(투명)부터 255(불투명)까지입니다.')
+$row.Controls.Add((New-UiLabel '알파' 32))
+Add-UiControl $row $opacity 58
+$row.Controls.Add((New-UiLabel '문장 정렬' 60))
+Add-UiControl $row $textAlignment 95
+$row.Controls.Add((New-UiLabel '줄 간격 (px)' 75))
+Add-UiControl $row $lineSpacing 58
 $row = New-UiRow $textTab
 Add-UiField $row '문장 영역' $spriteSizeMode 130
 Add-UiField $row '폭 (px)' $spriteWidth 80
@@ -128,63 +141,130 @@ $row = New-UiRow $qualityTab
 $row.Controls.Add((New-UiLabel '알파 방식은 엔진의 블렌드 설정과 일치시켜 주세요. 품질 배율을 높이면 출력 해상도가 커집니다.' 850))
 $root.Controls.Add($settingsTabs, 0, 1)
 
+function Set-SettingsCollapsed([bool]$collapsed) {
+    $root.SuspendLayout()
+    try {
+        $settingsTabs.Visible = -not $collapsed
+        $root.RowStyles[1].Height = if ($collapsed) { 0 } else { $settingsHeight }
+        $settingsButton.Text = if ($collapsed) { '설정 펼치기' } else { '설정 접기' }
+    } finally {
+        $root.ResumeLayout($true)
+    }
+}
+$settingsButton.Add_Click({ Set-SettingsCollapsed ($root.RowStyles[1].Height -gt 0) })
+
 $editorPanel = New-Object System.Windows.Forms.Panel
 $editorPanel.Dock = 'Fill'
 $editorPanel.Margin = New-Object System.Windows.Forms.Padding(0)
 $editor.Dock = 'Fill'
 $editorPanel.Controls.Add($editor)
-$editActions = New-UiRow $editorPanel
-$editActions.Height = 42
-Add-UiControl $editActions $addRowButton 88
-Add-UiControl $editActions $deleteRowButton 98
-Add-UiControl $editActions $loadButton 150
-Add-UiControl $editActions $exportTxtButton 116
-Add-UiControl $editActions $exportJsonButton 122
-$editActions.Controls.Add((New-UiLabel '줄바꿈: Shift+Enter 또는 \n' 230))
-$searchRow = New-UiRow $editorPanel
-$searchRow.Height = 42
-$editorTitle = New-UiLabel '문장 목록' 110
+$editActions = New-Object System.Windows.Forms.TableLayoutPanel
+$editActions.Dock = 'Top'
+$editActions.Height = 46
+$editActions.RowCount = 1
+$toolbarWidths = @(109, 88, 80, 70, 58, 62, 80, 96, 44, 0, 36, 58)
+$editActions.ColumnCount = $toolbarWidths.Count
+foreach ($width in $toolbarWidths) {
+    $style = New-Object System.Windows.Forms.ColumnStyle
+    if ($width -eq 0) { $style.SizeType = 'Percent'; $style.Width = 100 }
+    else { $style.SizeType = 'Absolute'; $style.Width = $width }
+    [void]$editActions.ColumnStyles.Add($style)
+}
+$editorPanel.Controls.Add($editActions)
+$editorTitle = New-UiLabel '문장 0개' 110
 $editorTitle.Font = New-Object System.Drawing.Font('Malgun Gothic', 11, [System.Drawing.FontStyle]::Bold)
-$searchRow.Controls.Add($editorTitle)
-Add-UiField $searchRow 'ID / 문장 검색' $searchBox 240
-Add-UiControl $searchRow $searchButton 100
-$searchRow.SendToBack()
+$errorCountLabel = New-Object System.Windows.Forms.CheckBox
+$errorCountLabel.Appearance = 'Button'
+$errorCountLabel.FlatStyle = 'Flat'
+$errorCountLabel.FlatAppearance.BorderColor = [Drawing.ColorTranslator]::FromHtml('#D4DBE5')
+$errorCountLabel.FlatAppearance.CheckedBackColor = [Drawing.ColorTranslator]::FromHtml('#FFE2D9')
+$errorCountLabel.BackColor = [Drawing.Color]::White
+$errorCountLabel.TextAlign = 'MiddleCenter'
+$errorCountLabel.Height = 32
+$errorCountLabel.AccessibleName = '오류만 보기'
+$toolTip.SetToolTip($errorCountLabel, '오류가 있는 행만 보려면 클릭하세요. 다시 누르면 전체 행이 표시됩니다.')
+function New-EditorButton([string]$text, [string]$hint) {
+    $button = New-Object System.Windows.Forms.Button
+    $button.Text = $text
+    $toolTip.SetToolTip($button, $hint)
+    return $button
+}
+$undoButton = New-EditorButton '실행 취소' '마지막 문장 편집을 취소합니다 (Ctrl+Z).'
+$undoButton.Enabled = $false
+$duplicateButton = New-EditorButton '복제' '선택한 행을 새 ID로 복제합니다 (Ctrl+D).'
+$clearSearchButton = New-EditorButton '×' '검색어와 오류 필터를 모두 지웁니다 (Esc).'
+$clearSearchButton.AccessibleName = '검색과 필터 지우기'
+$originalControls += @($undoButton, $duplicateButton, $clearSearchButton)
+$deleteRowButton.Text = '삭제'
+$searchButton.Text = '다음'
+$searchLabel = New-UiLabel '검색' 44
+$searchLabel.TextAlign = 'MiddleRight'
+foreach ($control in @($editorTitle, $errorCountLabel, $undoButton, $addRowButton, $duplicateButton, $deleteRowButton,
+                        $loadButton, $exportButton, $searchLabel, $searchBox, $clearSearchButton, $searchButton)) {
+    $control.Anchor = 'Left,Right'
+    $control.Margin = New-Object System.Windows.Forms.Padding(0, 0, 8, 6)
+    $editActions.Controls.Add($control)
+}
+$searchButton.Margin = New-Object System.Windows.Forms.Padding(0, 0, 0, 6)
+$searchBox.AccessibleName = 'ID 또는 문장 검색'
+$toolTip.SetToolTip($searchBox, 'ID 또는 문장으로 목록을 좁힙니다 (Ctrl+F). Enter는 다음, Shift+Enter는 이전 결과입니다.')
+$toolTip.SetToolTip($searchButton, '다음 검색 결과로 이동합니다 (Enter).')
 $editor.BringToFront()
 $root.Controls.Add($editorPanel, 0, 2)
 
 $footer = New-Object System.Windows.Forms.TableLayoutPanel
 $footer.Dock = 'Fill'
-$footer.Margin = New-Object System.Windows.Forms.Padding(0, 12, 0, 0)
+$footer.Margin = New-Object System.Windows.Forms.Padding(0, 8, 0, 0)
 $footer.ColumnCount = 4
 $footer.RowCount = 2
-foreach ($width in @(100, 0, 100, 130)) {
+[void]$footer.RowStyles.Add([Windows.Forms.RowStyle]::new('Absolute', 38))
+[void]$footer.RowStyles.Add([Windows.Forms.RowStyle]::new('Percent', 100))
+foreach ($width in @(86, 0, 165, 170)) {
     $style = New-Object System.Windows.Forms.ColumnStyle
     if ($width -eq 0) { $style.SizeType = 'Percent'; $style.Width = 100 }
     else { $style.SizeType = 'Absolute'; $style.Width = $width }
     [void]$footer.ColumnStyles.Add($style)
 }
-$footer.Controls.Add((New-UiLabel '출력 폴더'), 0, 0)
-$outputBox.Dock = 'Fill'
-$outputBox.Margin = New-Object System.Windows.Forms.Padding(0, 4, 10, 0)
+$folderLabel = New-UiLabel '출력 폴더'
+$folderLabel.Anchor = 'Left'
+$footer.Controls.Add($folderLabel, 0, 0)
+$outputBox.Anchor = 'Left,Right'
+$outputBox.Margin = New-Object System.Windows.Forms.Padding(0, 0, 10, 0)
 $footer.Controls.Add($outputBox, 1, 0)
-$footer.Controls.Add($outputButton, 2, 0)
-$footer.Controls.Add($openOutputButton, 3, 0)
+$footer.SetColumnSpan($outputBox, 2)
+$folderActions = New-Object System.Windows.Forms.FlowLayoutPanel
+$folderActions.Dock = 'Fill'
+$folderActions.Margin = New-Object System.Windows.Forms.Padding(0)
+Add-UiControl $folderActions $outputButton 75
+Add-UiControl $folderActions $openOutputButton 85
+$openOutputButton.Margin = New-Object System.Windows.Forms.Padding(0, 2, 0, 0)
+$footer.Controls.Add($folderActions, 3, 0)
 $status.Dock = 'Fill'
 $status.AutoEllipsis = $true
 $status.Margin = New-Object System.Windows.Forms.Padding(0, 2, 12, 0)
-$footer.Controls.Add($status, 0, 1)
-$footer.SetColumnSpan($status, 2)
+$statusPanel = New-Object System.Windows.Forms.Panel
+$statusPanel.Dock = 'Fill'
+$progressBar = New-Object System.Windows.Forms.ProgressBar
+$progressBar.Dock = 'Bottom'
+$progressBar.Height = 7
+$progressBar.Style = 'Marquee'
+$progressBar.MarqueeAnimationSpeed = 0
+$progressBar.Visible = $false
+$statusPanel.Controls.Add($status)
+$statusPanel.Controls.Add($progressBar)
+$footer.Controls.Add($statusPanel, 0, 1)
+$footer.SetColumnSpan($statusPanel, 2)
 $actionRow = New-Object System.Windows.Forms.FlowLayoutPanel
 $actionRow.Dock = 'Fill'
 $actionRow.FlowDirection = 'RightToLeft'
 $actionRow.WrapContents = $false
+$actionRow.Margin = New-Object System.Windows.Forms.Padding(0)
+$actionRow.Padding = New-Object System.Windows.Forms.Padding(0, 5, 0, 0)
 Add-UiControl $actionRow $generateButton 155
+$generateButton.Margin = New-Object System.Windows.Forms.Padding(0, 2, 0, 0)
 Add-UiControl $actionRow $previewButton 150
 $footer.Controls.Add($actionRow, 2, 1)
 $footer.SetColumnSpan($actionRow, 2)
-# Give the primary actions enough room while keeping the path flexible.
-$footer.ColumnStyles[2].Width = 165
-$footer.ColumnStyles[3].Width = 170
 $root.Controls.Add($footer, 0, 3)
 
 foreach ($control in $originalControls) {
@@ -206,6 +286,9 @@ $editor.BorderStyle = 'None'
 $editor.EnableHeadersVisualStyles = $false
 $editor.ColumnHeadersDefaultCellStyle.BackColor = [System.Drawing.ColorTranslator]::FromHtml('#E8EDF5')
 $editor.ColumnHeadersDefaultCellStyle.ForeColor = $form.ForeColor
+$editor.RowHeadersDefaultCellStyle.BackColor = $editor.ColumnHeadersDefaultCellStyle.BackColor
+$editor.RowHeadersDefaultCellStyle.ForeColor = $form.ForeColor
+$editor.RowHeadersDefaultCellStyle.Padding = New-Object System.Windows.Forms.Padding(0)
 $editor.ColumnHeadersDefaultCellStyle.Padding = New-Object System.Windows.Forms.Padding(10, 5, 10, 5)
 $editor.ColumnHeadersHeightSizeMode = 'DisableResizing'
 $editor.ColumnHeadersHeight = 38
