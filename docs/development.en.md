@@ -91,6 +91,6 @@ A standalone EXE requires a separate packaging process. The current distribution
 
 ## GitHub publishing scope
 
-`.gitignore` excludes personal settings, personal projects, additional fonts, caches, ordinary generated output, and recovery backups. Only the three bundled fonts and their license files are allowed in `fonts` (plus the empty `.gitkeep` placeholder). Inside `output`, only `example/atlas.json` and `example/atlas_0.png` are allowed. Local user-added files remain on disk.
+`.gitignore` excludes personal settings, personal projects, additional fonts, caches, ordinary generated output, and recovery backups. Only the three bundled fonts and their license files are allowed in `fonts`. Inside `output`, only `example/atlas.json` and `example/atlas_0.png` are allowed. Local user-added files remain on disk.
 
 Publish files committed through Git. Compressing the entire folder in Explorer or uploading files directly through the website does not apply `.gitignore`. Do not force-add excluded files with `git add -f`.
