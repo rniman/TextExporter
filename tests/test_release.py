@@ -9,7 +9,7 @@ from PIL import Image
 from atlas_generator import APP_VERSION, _managed_outputs, load_entries
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "output" / "example"
 
 

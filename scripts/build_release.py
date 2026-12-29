@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 
 # Enumerate individual assets even in tracked directories. A user's local settings,
@@ -37,9 +37,10 @@ FILES = (
     "fonts/BlackHanSans-Regular.ttf", "fonts/BlackHanSans-OFL.txt",
 )
 TESTS = (
-    "test_release.py", "test_atlas_diagnostics.py", "test_atlas_recovery.py",
-    "test_launcher.ps1", "test_settings.ps1", "test_editor.ps1",
-    "test_productivity.ps1", "test_workspace.ps1", "test_atlas_tasks.ps1", "test_preview.ps1",
+    "tests/test_release.py", "tests/test_atlas_diagnostics.py", "tests/test_atlas_recovery.py",
+    "tests/test_launcher.ps1", "tests/test_settings.ps1", "tests/test_editor.ps1",
+    "tests/test_productivity.ps1", "tests/test_workspace.ps1", "tests/test_atlas_tasks.ps1",
+    "tests/test_preview.ps1",
 )
 
 
@@ -131,9 +132,10 @@ def test_extracted(app: Path, snapshot: dict[str, bytes]) -> None:
 
     run(sys.executable, "check_runtime.py")
     # Only the disposable extraction receives the tests from the same commit.
+    (app / "tests").mkdir()
     for name in TESTS:
         (app / name).write_bytes(snapshot[name])
-    run(sys.executable, "-m", "unittest", "discover", "-v")
+    run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v")
     for name in TESTS:
         if name.endswith(".ps1"):
             run("powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", name)

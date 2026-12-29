@@ -10,7 +10,7 @@ from atlas_generator import (
 )
 
 
-FONT = Path(__file__).parent / "fonts" / "NotoSansKR-Variable.ttf"
+FONT = Path(__file__).resolve().parents[1] / "fonts" / "NotoSansKR-Variable.ttf"
 BLANK = {"id": "", "text": ""}
 
 

@@ -1,6 +1,6 @@
 ﻿# Exercise preferences without opening dialogs or reading personal settings.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 $settingsPath = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 function Assert-Workspace([bool]$ok, [string]$message) {
     if (-not $ok) { throw $message }

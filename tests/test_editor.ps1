@@ -1,6 +1,6 @@
 ﻿# Run with Windows PowerShell 5.1 in STA mode. No user settings are loaded.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 
 function Assert-EditorTest([bool]$condition, [string]$message) {
     if (-not $condition) { throw $message }
@@ -109,7 +109,7 @@ try {
     $script:importChoice = 'Replace'
     Import-TextEntries $jsonPath
     Assert-EditorTest ((Get-EditorSource) -eq 'start=첫 줄\n둘째 줄') 'Single-item JSON array failed'
-    Import-TextEntries (Join-Path $PSScriptRoot 'sample_texts.json')
+    Import-TextEntries (Join-Path $PSScriptRoot '..\sample_texts.json')
     Assert-EditorTest ($editorTitle.Text -eq '문장 3개' -and $errorCountLabel.Text -eq '오류 0행') 'Object import failed'
     Undo-EditorChange
     Assert-EditorTest ((Get-EditorSource) -eq 'start=첫 줄\n둘째 줄') 'Replace undo lost line breaks'

@@ -12,7 +12,7 @@ class OutputRecoveryTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.output = Path(temp.name)
-        self.font = Path(__file__).parent / "fonts" / "NotoSansKR-Variable.ttf"
+        self.font = Path(__file__).resolve().parents[1] / "fonts" / "NotoSansKR-Variable.ttf"
 
     def export(self, token=None, **options):
         return atlas.generate_atlas(

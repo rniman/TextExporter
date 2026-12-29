@@ -1,5 +1,5 @@
 """Optional Windows integration tests. Build atlas_dx12.exe first, then run
-python -m unittest -v examples.test_dx12 from the repository root.
+python -m unittest -v tests.dx12_integration from the repository root.
 """
 import json
 import subprocess

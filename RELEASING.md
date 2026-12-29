@@ -1,6 +1,6 @@
 # Windows 배포 가이드
 
-`build_release.py`는 현재 Git 커밋(`HEAD`)에서 실행에 필요한 파일을 읽어 Windows용 ZIP을 만듭니다. ZIP에는 Python과 Pillow가 포함되지 않습니다. 사용자는 쓰기 가능한 폴더에 전체 압축을 풀고 `run.bat`을 실행합니다.
+`scripts/build_release.py`는 현재 Git 커밋(`HEAD`)에서 실행에 필요한 파일을 읽어 Windows용 ZIP을 만듭니다. ZIP에는 Python과 Pillow가 포함되지 않습니다. 사용자는 쓰기 가능한 폴더에 전체 압축을 풀고 `run.bat`을 실행합니다.
 
 ## 빌드 전 확인
 
@@ -8,7 +8,7 @@
 - Windows PowerShell 5.1, Git, Python 3.10 이상과 Pillow 10 또는 11을 준비합니다. Python은 `python` 명령으로 실행할 수 있어야 합니다.
 - [VERSION](VERSION), [변경 이력](CHANGELOG.md), 두 README와 [예제](output/example/atlas.json)의 버전을 맞춥니다. 예제는 기본 설정과 [기본 문장](sample_texts.json)을 사용해 **빈 폴더**에 생성한 후 PNG와 JSON을 함께 갱신합니다.
 - DX12 연동 가이드([한국어](docs/dx12-integration.md) · [English](docs/dx12-integration.en.md))와 [C++ 소스](examples/atlas_dx12.cpp)를 ZIP에 포함합니다. 출력이나 예제가 바뀌면 [연동 검사](docs/development.md)를 실행하고 두 가이드의 JSON 발췌와 콘솔 결과를 확인합니다. 빌드한 실행 파일과 테스트는 배포하지 않습니다.
-- 실행 파일이나 문서, 폰트를 추가했다면 [배포 파일 목록](build_release.py)의 `FILES`와 `TESTS`를 확인합니다. 폰트에는 해당 라이선스 파일을 함께 넣습니다.
+- 실행 파일이나 문서, 폰트를 추가했다면 [배포 파일 목록](scripts/build_release.py)의 `FILES`와 `TESTS`를 확인합니다. 폰트에는 해당 라이선스 파일을 함께 넣습니다.
 - 소스 변경 사항을 검토하고 배포할 커밋에서 실행합니다. 스크립트는 작업 폴더의 수정본과 Git에 추가하지 않은 파일을 배포 원본으로 읽지 않습니다. 병합으로 커밋이 바뀌면 다시 빌드합니다.
 
 ## 빌드와 자동 검사
@@ -17,14 +17,14 @@
 
 ```powershell
 git log -1 --oneline
-python -m unittest test_build_release -v
+python -m unittest tests.test_build_release -v
 if ($LASTEXITCODE) { throw '패키징 테스트 실패' }
-python build_release.py
+python scripts/build_release.py
 if ($LASTEXITCODE) { throw '배포 빌드 실패' }
 ```
 
 1. 빌드 시점의 커밋과 `VERSION`을 읽고 배포 목록에 명시된 파일을 모읍니다. 한·영 시작 안내와 커밋 ID가 담긴 `START_HERE.txt`를 추가합니다.
-2. ZIP의 경로와 파일 내용을 대조한 뒤 한글과 공백이 포함된 임시 폴더에 풉니다. 같은 커밋의 테스트를 이 사본에만 추가해 Python과 Windows PowerShell 검사를 실행합니다.
+2. ZIP의 경로와 파일 내용을 대조한 뒤 한글과 공백이 포함된 임시 폴더에 풉니다. 같은 커밋의 앱 테스트를 이 사본의 `tests/`에만 추가해 Python과 Windows PowerShell 검사를 실행합니다.
 3. 검사를 통과하면 `dist/TextExporter-v<버전>-windows.zip`과 같은 이름의 `.zip.sha256`을 생성합니다. 같은 버전은 같은 파일명으로 교체됩니다. 검사 실패 시 기존 결과물이 남아 있을 수 있으므로 명령의 종료 코드를 확인합니다.
 
 ZIP과 체크섬을 교체하기 전에 기존 두 파일을 백업합니다. 교체가 실패하면 이전 상태로 복원합니다. 복원까지 실패하면 오류에 표시된 `dist/.release-backup-*` 폴더에서 이전 파일을 확인하세요. 배포 전에는 반드시 같은 빌드의 ZIP과 체크섬이 일치하는지 확인합니다.
