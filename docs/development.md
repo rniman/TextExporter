@@ -38,37 +38,48 @@ python -m unittest -v tests.dx12_integration
 
 ## 저장소 구성
 
+앱과 CLI는 기존 경로에서 실행합니다. 외부 Python 스크립트에서도 계속 `import atlas_generator`를 사용할 수 있습니다. 앱을 옮길 때는 `src/` 폴더 전체를 함께 복사하세요. 설정, 폰트와 기본 출력 폴더는 프로그램 루트에 유지됩니다.
+
 ```text
-docs/dx12-integration*.md  DX12 연동 가이드
-examples/atlas_dx12.cpp   D3D12 WARP 렌더링 예제
-requirements.txt      Python 의존성
-docs/user-guide*.md   배포 ZIP에 포함하는 사용 설명서
-docs/troubleshooting*.md  설치, 업데이트 및 문제 해결 안내
-RELEASING.md          배포 담당자용 절차
-TextExporter.ps1      Windows GUI
-VERSION               앱과 생성기가 공유하는 버전 번호
-CHANGELOG.md          배포 버전별 변경 이력
-docs/screenshots/     편집기와 미리보기 화면
-ui_layout.ps1         GUI 레이아웃
-ui_theme.ps1          밝은 테마와 어두운 테마
-workspace_settings.ps1  개인 설정 프리셋과 테마 선택
-editor_actions.ps1    편집 기록, 복제, 검색, 붙여넣기와 단축키
-project_actions.ps1   프로젝트 저장과 수정 표시
-EditorGrid.cs         행 검사, 중복 ID 추적과 필터
-Spreadsheet.cs        엑셀 범위 해석
-editor_diagnostics.ps1  입력·렌더링 검사 결과와 수정 위치 이동
-atlas_tasks.ps1       비동기 검사, 미리보기와 생성
-atlas_preview.ps1     미리보기 창과 문장 정보
-PreviewCanvas.cs      확대·축소, 좌표 변환과 안내선 표시
-atlas_generator.py    검사, 배치와 이미지 생성 엔진
-atlas_cli.py          GUI가 호출하는 CLI
-help_topics.json      GUI 도움말 본문
-sample_texts.json     예제 문장 3개
-fonts/                기본 및 사용자 폰트
-output/example/       기본 출력 예제
-run.bat               Windows 시작 파일
-launcher.ps1          실행 환경 검사, 의존성 설치와 오류 안내
-check_runtime.py      Python과 Pillow 호환성 검사
+run.bat                             Windows 시작 파일
+launcher.ps1                        실행 환경 검사, 의존성 설치와 오류 안내
+check_runtime.py                    Python과 Pillow 호환성 검사
+requirements.txt                    Python 의존성
+TextExporter.ps1                    Windows GUI
+atlas_cli.py                        GUI가 호출하는 CLI
+atlas_generator.py                  외부 스크립트용 Python API
+VERSION                             앱과 생성기가 공유하는 버전 번호
+sample_texts.json                   예제 문장 3개
+fonts/                              기본 및 사용자 폰트
+output/example/                     기본 출력 예제
+
+src/ui/help_topics.json             GUI 도움말 본문
+src/ui/help_window.ps1              도움말 창과 문서 연결
+src/ui/ui_layout.ps1                GUI 레이아웃
+src/ui/ui_theme.ps1                 밝은 테마와 어두운 테마
+src/ui/workspace_settings.ps1       개인 설정 프리셋과 테마 선택
+
+src/editor/editor_actions.ps1       편집 기록, 복제, 검색, 붙여넣기와 단축키
+src/editor/editor_diagnostics.ps1   입력·렌더링 검사 결과와 수정 위치 이동
+src/editor/EditorGrid.cs            행 검사, 중복 ID 추적과 필터
+src/editor/project_actions.ps1      프로젝트 저장과 수정 표시
+src/editor/Spreadsheet.cs           엑셀 범위 해석
+
+src/atlas/atlas_preview.ps1         미리보기 창과 문장 정보
+src/atlas/atlas_tasks.ps1           비동기 검사, 미리보기와 생성
+src/atlas/generator.py              검사, 배치와 이미지 생성 엔진
+src/atlas/PreviewCanvas.cs          확대·축소, 좌표 변환과 안내선 표시
+
+CHANGELOG.md                        배포 버전별 변경 이력
+LICENSE                             프로젝트 MIT 라이선스
+README.en.md                        영어 시작 안내
+README.md                           한국어 시작 안내
+RELEASING.md                        배포 담당자용 절차
+docs/dx12-integration*.md           DX12 연동 가이드
+docs/screenshots/                   편집기와 미리보기 화면
+docs/troubleshooting*.md            설치, 업데이트 및 문제 해결 안내
+docs/user-guide*.md                 배포 ZIP에 포함하는 사용 설명서
+examples/atlas_dx12.cpp             D3D12 WARP 렌더링 예제
 ```
 
 ### 빌드 및 테스트 파일

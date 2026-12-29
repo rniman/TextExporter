@@ -22,10 +22,13 @@ DIST = ROOT / "dist"
 # other exports, project files and additional fonts must never enter a release.
 FILES = (
     "run.bat", "launcher.ps1", "check_runtime.py", "requirements.txt", "VERSION",
-    "TextExporter.ps1", "ui_layout.ps1", "ui_theme.ps1", "workspace_settings.ps1",
-    "editor_actions.ps1", "editor_diagnostics.ps1", "project_actions.ps1",
-    "atlas_tasks.ps1", "atlas_preview.ps1", "EditorGrid.cs", "Spreadsheet.cs",
-    "PreviewCanvas.cs", "atlas_cli.py", "atlas_generator.py", "help_topics.json",
+    "TextExporter.ps1", "atlas_cli.py", "atlas_generator.py", "src/__init__.py",
+    "src/ui/ui_layout.ps1", "src/ui/ui_theme.ps1", "src/ui/workspace_settings.ps1",
+    "src/ui/help_window.ps1", "src/ui/help_topics.json",
+    "src/editor/editor_actions.ps1", "src/editor/editor_diagnostics.ps1",
+    "src/editor/project_actions.ps1", "src/editor/EditorGrid.cs", "src/editor/Spreadsheet.cs",
+    "src/atlas/__init__.py", "src/atlas/generator.py", "src/atlas/atlas_tasks.ps1",
+    "src/atlas/atlas_preview.ps1", "src/atlas/PreviewCanvas.cs",
     "sample_texts.json", "output/example/atlas.json", "output/example/atlas_0.png",
     "README.md", "README.en.md", "CHANGELOG.md", "LICENSE",
     "docs/user-guide.md", "docs/user-guide.en.md",

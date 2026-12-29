@@ -9,6 +9,8 @@ function Confirm-PresetChange { return $script:confirmed }
 function Get-PresetName { return '대화창' }
 
 try {
+    $topics = Get-HelpTopics
+    Assert-Workspace (-not [string]::IsNullOrWhiteSpace($topics[$script:helpTopic])) 'Missing default help topic'
     $form.TopLevel = $false
     $form.Visible = $true
     $form.Size = $form.MinimumSize

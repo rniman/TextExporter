@@ -38,40 +38,48 @@ python -m unittest -v tests.dx12_integration
 
 ## Repository structure
 
+Run the app and CLI from their existing entry points. External Python scripts can still import `atlas_generator`. Keep the entire `src/` directory with the app. Settings, fonts and the default output directory remain at the application root.
+
 ```text
-docs/dx12-integration*.md  DX12 integration guides
-examples/atlas_dx12.cpp   Offscreen D3D12 WARP sample
-requirements.txt      Python dependencies
-docs/user-guide*.md   User guides bundled with the app
-docs/troubleshooting*.md  Installation, upgrades and troubleshooting
-RELEASING.md          Release procedure for maintainers
-TextExporter.ps1      Windows GUI
-VERSION               Shared app and generator version
-CHANGELOG.md          Release notes
-docs/screenshots/     Editor and preview screenshots
-ui_layout.ps1         GUI layout
-ui_theme.ps1          Light and dark control colors
-workspace_settings.ps1  Personal presets and theme selection
-editor_actions.ps1    History, duplication, filters, paste and shortcuts
-project_actions.ps1   Project saving and change tracking
-EditorGrid.cs         Row validation, duplicate ID tracking and filters
-Spreadsheet.cs        Excel clipboard parsing
-editor_diagnostics.ps1  Validation results and navigation
-atlas_tasks.ps1       Asynchronous validation, preview and generation
-atlas_preview.ps1     Preview window and sprite details
-PreviewCanvas.cs      Zoom, coordinates and overlays
-atlas_generator.py    Validation, packing, and image generation
-atlas_cli.py          CLI called by the GUI
-help_topics.json      GUI help topics
-sample_texts.json     Sample text entries
-fonts/                Bundled fonts and local user-added fonts
-output/example/       Bundled output example
-run.bat               Windows entry point
-launcher.ps1          Startup checks, installation and error reporting
-check_runtime.py      Python and Pillow compatibility checks
-README.md             Korean documentation
-README.en.md          English documentation
-LICENSE               Project MIT license
+run.bat                             Windows entry point
+launcher.ps1                        Startup checks, installation and error reporting
+check_runtime.py                    Python and Pillow compatibility checks
+requirements.txt                    Python dependencies
+TextExporter.ps1                    Windows GUI
+atlas_cli.py                        CLI called by the GUI
+atlas_generator.py                  Public Python API
+VERSION                             Shared app and generator version
+sample_texts.json                   Sample text entries
+fonts/                              Bundled fonts and local user-added fonts
+output/example/                     Bundled output example
+
+src/ui/help_topics.json             GUI help topics
+src/ui/help_window.ps1              Help window and documentation links
+src/ui/ui_layout.ps1                GUI layout
+src/ui/ui_theme.ps1                 Light and dark control colors
+src/ui/workspace_settings.ps1       Personal presets and theme selection
+
+src/editor/editor_actions.ps1       History, duplication, filters, paste and shortcuts
+src/editor/editor_diagnostics.ps1   Validation results and navigation
+src/editor/EditorGrid.cs            Row validation, duplicate ID tracking and filters
+src/editor/project_actions.ps1      Project saving and change tracking
+src/editor/Spreadsheet.cs           Excel clipboard parsing
+
+src/atlas/atlas_preview.ps1         Preview window and sprite details
+src/atlas/atlas_tasks.ps1           Asynchronous validation, preview and generation
+src/atlas/generator.py              Validation, packing, and image generation
+src/atlas/PreviewCanvas.cs          Zoom, coordinates and overlays
+
+CHANGELOG.md                        Release notes
+LICENSE                             Project MIT license
+README.en.md                        English documentation
+README.md                           Korean documentation
+RELEASING.md                        Release procedure for maintainers
+docs/dx12-integration*.md           DX12 integration guides
+docs/screenshots/                   Editor and preview screenshots
+docs/troubleshooting*.md            Installation, upgrades and troubleshooting
+docs/user-guide*.md                 User guides bundled with the app
+examples/atlas_dx12.cpp             Offscreen D3D12 WARP sample
 ```
 
 ### Build and test files

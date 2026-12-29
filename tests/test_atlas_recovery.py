@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import atlas_generator as atlas
+from src.atlas import generator as atlas
 
 
 class OutputRecoveryTests(unittest.TestCase):

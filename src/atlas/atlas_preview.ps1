@@ -165,7 +165,7 @@ function Select-PreviewBackground($view) {
 
 function New-AtlasPreview($result) {
     if (-not ('TextExporter.PreviewCanvas' -as [type])) {
-        Add-Type -Path (Join-Path $scriptDir 'PreviewCanvas.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms -ErrorAction Stop
+        Add-Type -Path (Join-Path $PSScriptRoot 'PreviewCanvas.cs') -ReferencedAssemblies System.Drawing,System.Windows.Forms -ErrorAction Stop
     }
     $metadata = Get-Content -LiteralPath $result.json -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
     $paths = @($result.atlases)

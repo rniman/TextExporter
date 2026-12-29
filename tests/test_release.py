@@ -1,12 +1,16 @@
 import hashlib
 import json
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 from PIL import Image
 
-from atlas_generator import APP_VERSION, _managed_outputs, load_entries
+from atlas_generator import APP_VERSION, load_entries
+from src.atlas.generator import _managed_outputs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +20,31 @@ EXAMPLE = ROOT / "output" / "example"
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
         self.metadata = json.loads((EXAMPLE / "atlas.json").read_bytes())
+
+    def test_cli_runs_from_another_project(self):
+        with tempfile.TemporaryDirectory(prefix="외부 프로젝트 ") as temp:
+            project = Path(temp)
+            config = {
+                "source": "menu=Start",
+                "output_dir": "output",
+                "options": {
+                    "font_path": str(ROOT / "fonts" / "NotoSansKR-Variable.ttf"),
+                    "font_size": 20, "atlas_width": 256, "padding": 4,
+                    "text_color": "#FFFFFF", "power_of_two_height": False,
+                    "export_individual": False,
+                },
+            }
+            (project / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, "-B", ROOT / "atlas_cli.py", "--config", "config.json"],
+                cwd=project, capture_output=True, timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = project / json.loads(result.stdout)["json"]
+            self.assertEqual(manifest, project / "output" / "atlas.json")
+            data = json.loads(manifest.read_bytes())
+            self.assertEqual(data["generator"]["version"], APP_VERSION)
+            self.assertEqual(data["sprites"]["menu"]["text"], "Start")
 
     def test_example_files_match_the_manifest_and_input(self):
         self.assertEqual(self.metadata["generator"]["version"], APP_VERSION)
