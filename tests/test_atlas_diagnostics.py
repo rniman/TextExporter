@@ -4,13 +4,11 @@ from pathlib import Path
 
 from PIL import Image
 
-from atlas_generator import (
-    AtlasOptions, _mip_chain, _parse_text_color, _premultiply_alpha, generate_atlas,
-    inspect_atlas, parse_entries,
-)
+from atlas_generator import AtlasOptions, generate_atlas, inspect_atlas, parse_entries
+from src.atlas.generator import _mip_chain, _parse_text_color, _premultiply_alpha
 
 
-FONT = Path(__file__).parent / "fonts" / "NotoSansKR-Variable.ttf"
+FONT = Path(__file__).resolve().parents[1] / "fonts" / "NotoSansKR-Variable.ttf"
 BLANK = {"id": "", "text": ""}
 
 

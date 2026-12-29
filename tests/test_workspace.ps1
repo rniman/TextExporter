@@ -1,6 +1,6 @@
 ﻿# Exercise preferences without opening dialogs or reading personal settings.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 $settingsPath = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
 function Assert-Workspace([bool]$ok, [string]$message) {
     if (-not $ok) { throw $message }
@@ -9,6 +9,8 @@ function Confirm-PresetChange { return $script:confirmed }
 function Get-PresetName { return '대화창' }
 
 try {
+    $topics = Get-HelpTopics
+    Assert-Workspace (-not [string]::IsNullOrWhiteSpace($topics[$script:helpTopic])) 'Missing default help topic'
     $form.TopLevel = $false
     $form.Visible = $true
     $form.Size = $form.MinimumSize

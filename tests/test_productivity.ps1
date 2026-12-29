@@ -1,6 +1,6 @@
 ﻿# Use real files and WinForms controls, with no system clipboard or personal settings changes.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 
 function Assert-Result([bool]$ok, [string]$message) {
     if (-not $ok) { throw $message }

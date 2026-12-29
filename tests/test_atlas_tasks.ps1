@@ -1,6 +1,6 @@
 ﻿# Exercise the actual Python CLI with temporary outputs and no modal dialogs.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 
 function Show-AtlasPreview($result) {
     if (-not (Test-Path -LiteralPath $result.atlas) -or $result.entry_count -ne 3) { throw 'Incomplete preview' }
@@ -78,7 +78,7 @@ try {
     if (-not (Test-Path -LiteralPath "$testPath\atlas_0.png")) { throw 'Preview did not generate output' }
     Test-AtlasShortcut 'Control,Enter' 'generated'
     $metadata = Get-Content -LiteralPath (Join-Path $testPath 'atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    $example = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'output\example\atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $example = Get-Content -LiteralPath (Join-Path $PSScriptRoot '..\output\example\atlas.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if (-not $script:appVersion -or -not $form.Text.EndsWith("v$script:appVersion") -or
         $metadata.generator.version -cne $script:appVersion) { throw 'Release version mismatch' }
     foreach ($field in 'rendering', 'font', 'individual_sprites') {

@@ -34,7 +34,6 @@ dist/
 
 # 사용자가 앱에서 추가한 폰트는 저장소에 포함하지 않습니다.
 fonts/*
-!fonts/.gitkeep
 !fonts/NotoSansKR-Variable.ttf
 !fonts/NotoSansKR-OFL.txt
 !fonts/GowunBatang-Regular.ttf

@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 
-import build_release as release
+from scripts import build_release as release
 
 
 class PackageTests(unittest.TestCase):
@@ -43,6 +43,7 @@ class PackageTests(unittest.TestCase):
                          {"examples/atlas_dx12.cpp"})
         self.assertNotIn(b"private", self.files.values())
         self.assertFalse(set(release.TESTS).intersection(self.files))
+        self.assertFalse(any(name.startswith(("tests/", "scripts/")) for name in self.files))
         self.assertIn("LICENSE", self.files)
         fonts = [name for name in self.files if name.endswith(".ttf")]
         self.assertEqual(len(fonts), 3)
@@ -50,6 +51,13 @@ class PackageTests(unittest.TestCase):
             self.assertIn(font.split("-")[0] + "-OFL.txt", self.files)
         self.assertEqual({name for name in self.files if name.startswith("output/")},
                          {"output/example/atlas_0.png", "output/example/atlas.json"})
+
+    def test_extracted_checks_cover_app_tests_only(self):
+        expected = {path.relative_to(release.ROOT).as_posix()
+                    for path in Path(__file__).resolve().parent.glob("test_*")
+                    if path.suffix in (".py", ".ps1") and path.name != "test_build_release.py"}
+        self.assertEqual(set(release.TESTS), expected)
+        self.assertEqual(release.DIST, release.ROOT / "dist")
 
     def test_reproducible_zip_rejects_extra_or_changed_entries(self):
         first, second = self.root / "a.zip", self.root / "b.zip"

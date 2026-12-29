@@ -1,6 +1,6 @@
 ﻿# Run with Windows PowerShell 5.1 in STA mode. Only temporary test output is used.
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 
 function Assert-Preview([bool]$condition, [string]$message) {
     if (-not $condition) { throw $message }
@@ -44,7 +44,7 @@ try {
     $config.options.trim_width = $true
     $config.options.power_of_two_height = $false
     $config | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $configPath -Encoding UTF8
-    $result = python (Join-Path $PSScriptRoot 'atlas_cli.py') --config $configPath | ConvertFrom-Json
+    $result = python (Join-Path $PSScriptRoot '..\atlas_cli.py') --config $configPath | ConvertFrom-Json
     Assert-Preview ($LASTEXITCODE -eq 0 -and $result.page_count -eq 3) 'Unexpected test atlas'
     $hash = (Get-FileHash -LiteralPath $result.atlas).Hash
     $result.warnings = @('테스트 경고')

@@ -1,9 +1,9 @@
 ﻿$ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'launcher.ps1')
+. (Join-Path $PSScriptRoot '..\launcher.ps1')
 
 # Run the real read-only probe. Never run pip from this test.
 $python = (Get-Command python.exe -CommandType Application | Select-Object -First 1).Source
-$probe = Invoke-RuntimeCommand $python @((Join-Path $PSScriptRoot 'check_runtime.py'))
+$probe = Invoke-RuntimeCommand $python @((Join-Path $PSScriptRoot '..\check_runtime.py'))
 if ($probe.Code -ne 0) { throw "Runtime probe failed: $($probe.Output)" }
 
 function Invoke-RuntimeCommand($executable, $arguments) {

@@ -15,17 +15,20 @@ import zipfile
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 
 # Enumerate individual assets even in tracked directories. A user's local settings,
 # other exports, project files and additional fonts must never enter a release.
 FILES = (
     "run.bat", "launcher.ps1", "check_runtime.py", "requirements.txt", "VERSION",
-    "TextExporter.ps1", "ui_layout.ps1", "ui_theme.ps1", "workspace_settings.ps1",
-    "editor_actions.ps1", "editor_diagnostics.ps1", "project_actions.ps1",
-    "atlas_tasks.ps1", "atlas_preview.ps1", "EditorGrid.cs", "Spreadsheet.cs",
-    "PreviewCanvas.cs", "atlas_cli.py", "atlas_generator.py", "help_topics.json",
+    "TextExporter.ps1", "atlas_cli.py", "atlas_generator.py", "src/__init__.py",
+    "src/ui/ui_layout.ps1", "src/ui/ui_theme.ps1", "src/ui/workspace_settings.ps1",
+    "src/ui/help_window.ps1", "src/ui/help_topics.json",
+    "src/editor/editor_actions.ps1", "src/editor/editor_diagnostics.ps1",
+    "src/editor/project_actions.ps1", "src/editor/EditorGrid.cs", "src/editor/Spreadsheet.cs",
+    "src/atlas/__init__.py", "src/atlas/generator.py", "src/atlas/atlas_tasks.ps1",
+    "src/atlas/atlas_preview.ps1", "src/atlas/PreviewCanvas.cs",
     "sample_texts.json", "output/example/atlas.json", "output/example/atlas_0.png",
     "README.md", "README.en.md", "CHANGELOG.md", "LICENSE",
     "docs/user-guide.md", "docs/user-guide.en.md",
@@ -37,9 +40,10 @@ FILES = (
     "fonts/BlackHanSans-Regular.ttf", "fonts/BlackHanSans-OFL.txt",
 )
 TESTS = (
-    "test_release.py", "test_atlas_diagnostics.py", "test_atlas_recovery.py",
-    "test_launcher.ps1", "test_settings.ps1", "test_editor.ps1",
-    "test_productivity.ps1", "test_workspace.ps1", "test_atlas_tasks.ps1", "test_preview.ps1",
+    "tests/test_release.py", "tests/test_atlas_diagnostics.py", "tests/test_atlas_recovery.py",
+    "tests/test_launcher.ps1", "tests/test_settings.ps1", "tests/test_editor.ps1",
+    "tests/test_productivity.ps1", "tests/test_workspace.ps1", "tests/test_atlas_tasks.ps1",
+    "tests/test_preview.ps1",
 )
 
 
@@ -131,9 +135,10 @@ def test_extracted(app: Path, snapshot: dict[str, bytes]) -> None:
 
     run(sys.executable, "check_runtime.py")
     # Only the disposable extraction receives the tests from the same commit.
+    (app / "tests").mkdir()
     for name in TESTS:
         (app / name).write_bytes(snapshot[name])
-    run(sys.executable, "-m", "unittest", "discover", "-v")
+    run(sys.executable, "-m", "unittest", "discover", "-s", "tests", "-v")
     for name in TESTS:
         if name.endswith(".ps1"):
             run("powershell.exe", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File", name)

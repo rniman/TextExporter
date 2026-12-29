@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'TextExporter.ps1')
+. (Join-Path $PSScriptRoot '..\TextExporter.ps1')
 function Show-SettingsRecovery($message) { $script:notice = $message }
 function Show-ProjectCloseChoice { return 'Cancel' }
 
