@@ -1,5 +1,23 @@
 # 변경 이력 · Changelog
 
+## 1.0.1
+
+### 한국어
+
+- **도움말** — 앱에서 사용 설명서와 문제 해결 안내를 바로 열 수 있습니다. 한·영 README는 빠른 시작을 중심으로 정리했습니다.
+- **DX12 연동** — 배포 ZIP에 한·영 연동 가이드와 C++20 예제를 추가했습니다. 예제는 WARP로 아틀라스를 렌더링하고 결과를 확인합니다.
+- **폴더 구성** — 앱 내부 코드를 `src/`에 정리했습니다. 기존 실행 명령과 Python 공개 API는 유지됩니다. 프로젝트 형식은 3, 출력 형식은 1로 유지됩니다.
+
+업데이트할 때는 기존 작업을 사본으로 저장하고 새 폴더에 ZIP 전체를 푸세요. [업데이트 안내](docs/troubleshooting.md#업데이트)에서 글꼴과 출력 경로 확인 방법을 볼 수 있습니다.
+
+### English
+
+- **Help** — Open the user guide and troubleshooting instructions from the editor. Both READMEs now focus on getting started.
+- **DX12 integration** — The ZIP includes Korean and English guides and a C++20 sample that renders an atlas with WARP and checks the result.
+- **Folder layout** — Application internals now live in `src/`. Launch commands and the public Python API are unchanged. The project format remains at version 3 and the output format at version 1.
+
+Save a copy of your work and extract the full ZIP into a new folder. See the [upgrade instructions](docs/troubleshooting.en.md#upgrade) to check fonts and output paths.
+
 ## 1.0.0
 
 ### 한국어
